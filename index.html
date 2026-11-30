@@ -60,6 +60,13 @@ label.f{display:block;font-size:14px;font-weight:700;margin:12px 0 6px}
 .result.y{background:#d8f5e3}.result.n{background:#ffe1d9}
 .reward{font:34px Huninn,sans-serif}
 .choice{display:flex;gap:12px;align-items:center;width:100%;text-align:start;font:inherit;color:inherit;border:0;cursor:pointer;min-height:76px}.choice .t{flex:1}.choice .n{font:20px Huninn,"Noto Sans TC",sans-serif}
+.atabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px}.atabs button{flex:none;font:700 15px "Noto Sans TC",sans-serif;min-height:42px;padding:0 16px;border-radius:99px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}.atabs button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:10px 0}.kpis .stat b{font-size:26px}
+table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;font-size:13px;color:var(--mut);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line)}td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:7.5em;text-align:start!important}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px}}
+.mis{border-inline-start:5px solid var(--sky)}.mis.ev{border-inline-start-color:var(--sun)}.mis.done{opacity:.6}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(max-width:420px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.adminchip{border:0;cursor:pointer;background:var(--ink);color:var(--bg);font-weight:700}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
 .tabs div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:560px}
 .tabs button{font:500 13px "Noto Sans TC",sans-serif;color:var(--mut);background:none;border:0;padding:8px 0 10px;display:grid;justify-items:center;gap:2px;cursor:pointer;min-height:58px}
@@ -88,6 +95,7 @@ label.f{display:block;font-size:14px;font-weight:700;margin:12px 0 6px}
 <header>
   <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="var(--co)"/><circle cx="20" cy="20" r="11" fill="none" stroke="#fff" stroke-width="2" opacity=".6"/><path d="M20 20L33 11" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="26" cy="25" r="3" fill="var(--sun)"/></svg>
   <h1>浪浪雷達</h1>
+  <button class="chip adminchip" id="adminBtn" data-act="admin" hidden>管理後台</button>
   <span class="chip" id="hdrCode" hidden>隊伍代碼 <b></b></span>
 </header>
 
@@ -132,6 +140,7 @@ label.f{display:block;font-size:14px;font-weight:700;margin:12px 0 6px}
     <button class="btn ghost" style="width:100%" data-act="copy">分享邀請給朋友</button>
     <button class="btn co" style="width:100%;margin-top:8px" data-act="goIn">進入基地</button>
   </div>
+  <p style="text-align:center;margin-top:24px"><button class="btn sm ghost" data-act="adminLogin">管理員登入</button></p>
 </section>
 
 <section class="view" id="v-map">
@@ -181,6 +190,33 @@ label.f{display:block;font-size:14px;font-weight:700;margin:12px 0 6px}
 
 <section class="view" id="v-base"></section>
 <section class="view" id="v-team"></section>
+<section class="view" id="v-admin">
+  <div class="row" style="margin-bottom:10px"><h2 style="margin:0">管理後台</h2><button class="btn sm ghost" data-act="adminExit">回到遊戲</button></div>
+  <div class="atabs" id="atabs"><button data-at="map">動物位置</button><button data-at="usage">隊伍與使用者</button><button data-at="missions">任務與活動</button></div>
+  <div class="row small" style="margin-bottom:8px"><span id="aStamp">尚未載入</span><button class="btn sm ghost" data-act="aReload">重新整理</button></div>
+  <div id="a-map" hidden>
+    <div class="fig" id="amapfig"><svg id="amap" role="img" aria-label="所有隊伍的狗狗位置"></svg></div>
+    <div class="legend"><span><i class="dot" style="background:var(--sky)"></i>定位器即時</span><span><i class="dot" style="background:var(--co)"></i>24 小時內照片</span><span><i class="dot" style="background:var(--off)"></i>超過 24 小時未更新</span></div>
+    <div id="aDetail"></div><h2>全部動物</h2><div id="aDogs"></div>
+  </div>
+  <div id="a-usage" hidden></div>
+  <div id="a-missions" hidden>
+    <div class="card">
+      <h3 style="font-size:21px">發布新任務或活動</h3>
+      <label class="f" for="mKind">類型</label>
+      <select id="mKind"><option value="photo">拍照任務（期間內回報可得額外獎勵）</option><option value="event">志工活動（報名制，例：洗狗、餵食、送醫）</option></select>
+      <label class="f" for="mTitle">標題</label><input id="mTitle" maxlength="30" placeholder="例如 週六犬舍洗狗日">
+      <label class="f" for="mDesc">說明</label><textarea id="mDesc" maxlength="300" rows="3" placeholder="集合地點、要帶什麼、注意事項…"></textarea>
+      <div class="grid2"><div><label class="f" for="mStart">開始</label><input id="mStart" type="datetime-local"></div><div><label class="f" for="mEnd">結束</label><input id="mEnd" type="datetime-local"></div></div>
+      <label class="f" for="mPlace">地點</label><input id="mPlace" maxlength="40" placeholder="例如 OO 犬舍（新北市…）">
+      <div class="grid2"><div><label class="f" for="mXp">獎勵經驗</label><input id="mXp" type="number" min="0" max="500" value="30"></div><div><label class="f" for="mCans">獎勵罐頭</label><input id="mCans" type="number" min="0" max="50" value="3"></div></div>
+      <div id="mEvOnly" hidden><label class="f" for="mCap">名額（0 = 不限）</label><input id="mCap" type="number" min="0" max="500" value="10"></div>
+      <div id="mPhOnly"><label class="f" for="mDog">指定狗狗名字（留空 = 任何狗狗都算）</label><input id="mDog" maxlength="12" placeholder="例如 奶茶"></div>
+      <button class="btn co" style="width:100%;margin-top:14px" data-act="mPublish">發布</button>
+    </div>
+    <h2>已發布</h2><div id="aMis"></div>
+  </div>
+</section>
 
 <nav class="tabs" id="tabs" hidden><div>
   <button data-tab="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-5"/></svg>雷達</button>

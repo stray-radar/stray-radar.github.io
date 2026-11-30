@@ -8,7 +8,7 @@ const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
 const CENTER={lat:25.0330,lng:121.5355};
-const S={code:null,group:null,dogs:[],sightings:[],upgrades:[],clears:[],members:[],tab:'map',sel:null,pick:false,draft:null,uid:'me',names:{},mode:'loading',aiImg:false,loaded:false,view:null,readonly:false,battle:null};
+const S={code:null,group:null,dogs:[],sightings:[],upgrades:[],clears:[],members:[],tab:'map',sel:null,pick:false,draft:null,uid:'me',names:{},mode:'loading',aiImg:false,loaded:false,view:null,readonly:false,battle:null,missions:[],signups:[],bonuses:[],isAdmin:false,admin:false,aTab:'map',A:null,aSel:null};
 let F=null,AIM=null,unsubs=[];
 const toast=(m,ms=2600)=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',ms)};
 const ls={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
@@ -18,6 +18,27 @@ const ok=s=>s.valid&&!(s.flags||[]).some(f=>f!==s.uid);
 const mem={};let memCb=null;
 const memEmit=c=>{if(memCb&&S.code===c)memCb()};
 const G=c=>F.doc(F.db,'groups',c);
+mem.$g={missions:{},signups:{},bonuses:{}};let gCb=null,AU=null,AUTH=null;
+const deepMerge=(a,b)=>{const o={...a};for(const k in b)o[k]=(o[k]&&typeof o[k]==='object'&&b[k]&&typeof b[k]==='object')?deepMerge(o[k],b[k]):b[k];return o};
+const gstore={
+  async put(col,id,data){if(F)return F.setDoc(F.doc(F.db,col,id),data);mem.$g[col][id]=data;gCb&&gCb()},
+  async patch(col,id,data){if(F)return F.updateDoc(F.doc(F.db,col,id),data);mem.$g[col][id]={...mem.$g[col][id],...data};gCb&&gCb()},
+  async attend(uid,mid){const t=now();if(F)return F.updateDoc(F.doc(F.db,'signups',uid),{['m.'+mid+'.attended']:true,['m.'+mid+'.checkedAt']:t});const o=mem.$g.signups[uid];o.m=deepMerge(o.m,{[mid]:{attended:true,checkedAt:t}});gCb&&gCb()}
+};
+function subGlobal(){
+  const set=(k,v)=>{S[k]=v;if(S.view==='base')renderBase();if(S.view==='admin')renderAdmin()};
+  if(F){
+    const err=e=>console.warn(e),mp=q=>q.docs.map(d=>({...d.data(),id:d.id}));
+    F.onSnapshot(F.collection(F.db,'missions'),q=>set('missions',mp(q)),err);
+    F.onSnapshot(F.collection(F.db,'signups'),q=>set('signups',mp(q)),err);
+  }else{gCb=()=>{const g=mem.$g;S.missions=Object.entries(g.missions).map(([id,v])=>({...v,id}));S.signups=Object.entries(g.signups).map(([id,v])=>({...v,id}));S.bonuses=Object.values(g.bonuses).filter(b=>b.code===S.code);set('missions',S.missions)};gCb()}
+}
+let bonusUnsub=null;
+function subBonuses(c){
+  bonusUnsub&&bonusUnsub();bonusUnsub=null;S.bonuses=[];
+  if(F)bonusUnsub=F.onSnapshot(F.query(F.collection(F.db,'bonuses'),F.where('code','==',c)),q=>{S.bonuses=q.docs.map(d=>({...d.data(),id:d.id}));if(S.view==='base')renderBase()},e=>console.warn(e));
+  else gCb&&gCb();
+}
 const store={
   async getGroup(c){if(F){const s=await F.getDoc(G(c));return s.exists()?s.data():null}return mem[c]?mem[c].info:null},
   async createGroup(c,info){if(F)return F.setDoc(G(c),info);mem[c]={info,dogs:{},sightings:{},upgrades:{},clears:{},members:{}};memEmit(c)},
@@ -79,7 +100,7 @@ const stStep=id=>{$('#stHero').hidden=id!=='stChoose';for(const k of ['stChoose'
 async function enter(code,isMember){
   if(!isMember&&!await write(()=>store.put(code,'members',S.uid,{joinedAt:now(),name:S.nick||'隊員'})))return;
   S.code=code;ls.set('lr_code',code);S.tab='map';S.view=null;
-  subscribe(code);render();
+  subscribe(code);subBonuses(code);render();
 }
 
 /* ---------- derived state ---------- */
@@ -89,10 +110,10 @@ function trackerNow(d){
   if(tr.offline)return {online:false,lastPing:tr.lastPing||d.createdAt};
   return {online:true,lat:tr.lat+0.0011*Math.sin(t/540000+ph),lng:tr.lng+0.0014*Math.cos(t/780000+ph*1.3),t:t-(Math.floor(t/1000)%15)*1000,bat:Math.round(45+(ph*61)%50),sig:3+Math.round(ph)%2};
 }
-function dogPos(d){
+function dogPos(d,sg=S.sightings){
   const tr=trackerNow(d);
   if(tr&&tr.online)return {lat:tr.lat,lng:tr.lng,t:tr.t,src:'tracker',tr};
-  const p=S.sightings.find(s=>ok(s)&&s.dogId===d.id&&s.lat!=null);
+  const p=sg.find(s=>ok(s)&&s.dogId===d.id&&s.lat!=null);
   if(p)return {lat:p.lat,lng:p.lng,t:p.t,src:'photo',tr};
   if(d.lat!=null)return {lat:d.lat,lng:d.lng,t:(tr&&tr.lastPing)||d.createdAt,src:'reg',tr};
   return null;
@@ -105,13 +126,39 @@ function cardOf(d){
 }
 function gameState(){
   const g=S.group||{},valid=S.sightings.filter(ok);
-  const xp=valid.reduce((a,s)=>a+(+s.xp||0),0),earned=valid.reduce((a,s)=>a+(+s.bones||0),0);
+  const bx=S.bonuses.reduce((a,b)=>a+(+b.xp||0),0),bc=S.bonuses.reduce((a,b)=>a+(+b.cans||0),0);
+  const xp=valid.reduce((a,s)=>a+(+s.xp||0),0)+bx,earned=valid.reduce((a,s)=>a+(+s.bones||0),0)+bc;
   const cans=Math.max(0,earned-S.upgrades.length*3);
   const cards=S.dogs.map(cardOf).sort((a,b)=>b.power-a.power);
   const lv=Math.floor(xp/100)+1,cleared=Math.max(0,...S.clears.map(c=>+c.stage||0));
   return {xp,lv,into:xp%100,cans,cards,power:cards.slice(0,5).reduce((a,c)=>a+c.power,0),cleared,stage:lv<2?0:lv<4?1:2};
 }
 const stageInfo=n=>({n,count:5+2*n,hp:Math.round(55*1.28**(n-1)),speed:26+n*2.5,rec:Math.round(160*1.3**(n-1))});
+/* ---------- missions ---------- */
+const fmt=t=>t?new Date(t).toLocaleString('zh-TW',{month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit'}):'—';
+const misState=m=>m.closed?'closed':now()<m.startAt?'soon':now()>m.endAt?'ended':'live';
+const MS={live:'進行中',soon:'即將開始',ended:'已結束',closed:'已關閉'};
+const mySign=()=>(S.signups.find(x=>x.id===S.uid)||{}).m||{};
+const signCount=mid=>S.signups.filter(x=>x.m&&x.m[mid]).length;
+function activePhotoMission(dog){
+  return S.missions.filter(m=>m.kind==='photo'&&misState(m)==='live').find(m=>!m.dogName||(dog&&dog.name===m.dogName));
+}
+function missionBoard(){
+  const list=S.missions.filter(m=>['live','soon'].includes(misState(m))).sort((a,b)=>a.startAt-b.startAt);
+  if(!list.length)return '';
+  const my=mySign();
+  return `<h2>任務公告</h2>`+list.map(m=>{const st=misState(m),ev=m.kind==='event',me=my[m.id],n=signCount(m.id),full=ev&&m.cap>0&&n>=m.cap&&!me;
+    return `<div class="card mis ${ev?'ev':''}"><div class="row"><b style="font-size:17px">${esc(m.title)}</b><span class="tag">${ev?'志工活動':'拍照任務'} · ${MS[st]}</span></div>
+    <div class="small">${esc(fmt(m.startAt))} – ${esc(fmt(m.endAt))}${m.place?' · '+esc(m.place):''}</div>
+    ${m.desc?`<div style="margin:6px 0;white-space:pre-wrap">${esc(m.desc)}</div>`:''}
+    <div class="small">獎勵：+${+m.xp||0} 經驗 · +${+m.cans||0} 罐頭${ev?` · 已報名 ${n}${m.cap>0?'/'+(+m.cap):''} 人`:m.dogName?` · 目標：${esc(m.dogName)}`:' · 期間內任何有效回報'}</div>
+    ${ev?(me?(me.attended?'<div class="good" style="margin-top:8px">✅ 已簽到，獎勵已發放給你的隊伍</div>':`<div class="row" style="margin-top:8px"><span class="good">已報名，活動當天請找工作人員簽到</span><button class="btn sm ghost" data-act="unsign" data-id="${esc(m.id)}">取消報名</button></div>`):`<button class="btn sm ${full?'ghost':'co'}" style="margin-top:8px" data-act="sign" data-id="${esc(m.id)}" ${full||!S.code?'disabled':''}>${full?'名額已滿':'我要報名'}</button>`):''}</div>`}).join('');
+}
+async function setSign(mid,on){
+  const my={...mySign()};if(on)my[mid]={at:now(),code:S.code};else delete my[mid];
+  if(await write(()=>gstore.put('signups',S.uid,{m:my})))toast(on?'報名成功！':'已取消報名');
+}
+
 /* ---------- pet drawing (original character) ---------- */
 function petSVG(st,mood){
   if(st===0)return `<svg viewBox="0 0 240 220" aria-label="寵物蛋"><ellipse cx="120" cy="204" rx="64" ry="9" fill="var(--shadow)"/><g class="bob"><path d="M120 34c40 0 64 58 64 98s-27 66-64 66-64-26-64-66 24-98 64-98z" fill="var(--sun)"/><path d="M84 84c9-20 24-32 34-34" stroke="#fff" stroke-opacity=".7" stroke-width="8" fill="none" stroke-linecap="round"/><circle cx="98" cy="142" r="10" fill="var(--sund)"/><circle cx="148" cy="112" r="13" fill="var(--sund)"/><circle cx="142" cy="170" r="7" fill="var(--sund)"/></g></svg>`;
@@ -135,20 +182,20 @@ function petSVG(st,mood){
 let proj=null;
 function points(){
   const pts=[];
-  for(const d of S.dogs){const p=dogPos(d);if(p)pts.push({...p,dog:d})}
+  for(const d of S.dogs){const p=dogPos(d);if(p)pts.push({...p,dog:d,key:d.id})}
   const wk=now()-7*24*H;
   for(const s of S.sightings)if(ok(s)&&!s.dogId&&s.lat!=null&&s.t>wk)pts.push({lat:s.lat,lng:s.lng,t:s.t,src:'stray',s});
   return pts;
 }
-function drawMap(){
-  const svg=$('#map'),W=svg.clientWidth,Ht=svg.clientHeight;if(!W||!Ht)return;
-  const pts=points();
+function drawMap(svg=$('#map'),pts=points(),main=true){
+  const W=svg.clientWidth,Ht=svg.clientHeight;if(!W||!Ht)return;
   let la=pts.map(p=>p.lat),ln=pts.map(p=>p.lng);if(!la.length){la=[CENTER.lat];ln=[CENTER.lng]}
   let cLat=(Math.min(...la)+Math.max(...la))/2,cLng=(Math.min(...ln)+Math.max(...ln))/2;
   const k=Math.cos(cLat*Math.PI/180);
   let sLat=Math.max(.006,(Math.max(...la)-Math.min(...la))*1.4),sLng=Math.max(.006,(Math.max(...ln)-Math.min(...ln))*1.4);
   if(sLng*k/W>sLat/Ht)sLat=sLng*k*Ht/W;else sLng=sLat*W/Ht/k;
-  proj={cLat,cLng,sLat,sLng,W,H:Ht};
+  cLat+=sLat*.05;
+  if(main)proj={cLat,cLng,sLat,sLng,W,H:Ht};
   const X=lng=>(lng-cLng)/sLng*W+W/2,Y=lat=>(cLat-lat)/sLat*Ht+Ht/2;
   let g='';
   const step=.0015;
@@ -159,16 +206,19 @@ function drawMap(){
   const col=p=>p.src==='tracker'?'var(--sky)':(now()-p.t>24*H?'var(--off)':'var(--co)');
   for(const p of pts.filter(p=>p.src==='stray'))g+=`<circle cx="${X(p.lng)}" cy="${Y(p.lat)}" r="6" fill="var(--co)" opacity=".55"/>`;
   for(const p of pts.filter(p=>p.dog)){
-    const x=X(p.lng),y=Y(p.lat),sel=S.sel===p.dog.id;
-    g+=`<g data-dog="${esc(p.dog.id)}" style="cursor:pointer">${p.src==='tracker'?`<circle cx="${x}" cy="${y}" r="22" fill="var(--sky)" opacity=".18"/>`:''}
+    const x=X(p.lng),y=Y(p.lat),sel=(main?S.sel:S.aSel)===p.key;
+    g+=`<g data-dog="${esc(p.key)}" style="cursor:pointer">${p.src==='tracker'?`<circle cx="${x}" cy="${y}" r="22" fill="var(--sky)" opacity=".18"/>`:''}
     <path d="M${x} ${y}c-9-12-16-18-16-27a16 16 0 0 1 32 0c0 9-7 15-16 27z" fill="${col(p)}" stroke="${sel?'var(--ink)':'#fff'}" stroke-width="${sel?3:2}"/>
     <text x="${x}" y="${y-22}" text-anchor="middle" font-size="14" fill="#fff" font-family="Huninn,sans-serif">${esc((p.dog.name||'?').slice(0,1))}</text>
     <text x="${x}" y="${y+16}" text-anchor="middle" font-size="12" fill="var(--ink)" stroke="var(--map)" stroke-width="3" paint-order="stroke">${esc(p.dog.name)}</text></g>`;
   }
-  if(S.draft&&S.draft.loc){const x=X(S.draft.loc.lng),y=Y(S.draft.loc.lat);g+=`<circle cx="${x}" cy="${y}" r="9" fill="none" stroke="var(--ink)" stroke-width="3"/><circle cx="${x}" cy="${y}" r="3" fill="var(--ink)"/>`}
+  if(main&&S.draft&&S.draft.loc){const x=X(S.draft.loc.lng),y=Y(S.draft.loc.lat);g+=`<circle cx="${x}" cy="${y}" r="9" fill="none" stroke="var(--ink)" stroke-width="3"/><circle cx="${x}" cy="${y}" r="3" fill="var(--ink)"/>`}
   svg.innerHTML=g;
 }
 const mapRO=new ResizeObserver(()=>{if(S.view==='map')drawMap()});mapRO.observe($('#mapfig'));
+$('#amap').addEventListener('click',e=>{const g=e.target.closest('[data-dog]');if(g){S.aSel=g.dataset.dog;renderAdminMap()}});
+$('#mKind').addEventListener('change',()=>{$('#mEvOnly').hidden=$('#mKind').value!=='event';$('#mPhOnly').hidden=$('#mKind').value==='event'});
+const amapRO=new ResizeObserver(()=>{if(S.view==='admin'&&S.aTab==='map'&&S.A)renderAdminMap()});amapRO.observe($('#amapfig'));
 $('#map').addEventListener('click',e=>{
   const svg=$('#map'),r=svg.getBoundingClientRect();
   if(S.pick&&proj){
@@ -299,12 +349,14 @@ async function submit(){
   if(valid&&dog&&dog.tracker&&dog.tracker.offline)bonus=true;
   const day=new Date();day.setHours(0,0,0,0);const capped=S.sightings.filter(s=>ok(s)&&s.uid===S.uid&&s.t>=day.getTime()).length>=10;
   let xp=valid?10+(d.loc.manual?0:5)+(bonus?10:0)+(newDog?5:0):0,bones=valid?2+(bonus?2:0):0;if(capped){xp=Math.round(xp/2);bones=0}
+  const mis=valid&&!capped?activePhotoMission(dog||(newDog?{name:($('#newName').value||'').trim()}:null)):null;
+  if(mis&&!S.sightings.some(s=>s.missionId===mis.id&&s.uid===S.uid)){xp+=+mis.xp||0;bones+=+mis.cans||0}else if(mis)mis.__dup=1;
   if(!dup){
-    const ok=await write(()=>store.put(S.code,'sightings',newId(),{t:now(),shotAt:d.time,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,valid,reason,xp,bones,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):''}));
+    const ok=await write(()=>store.put(S.code,'sightings',newId(),{t:now(),shotAt:d.time,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,valid,reason,xp,bones,missionId:mis&&!mis.__dup?mis.id:null,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):''}));
     if(!ok){btn.disabled=false;btn.textContent='送出回報';return}
   }
   btn.disabled=false;btn.textContent='送出回報';
-  $('#result').innerHTML=valid?`<div class="result y"><div class="reward">任務完成 +${xp} 經驗 · +${bones} 罐頭</div><div>${dog?'守護犬「'+esc(dog.name)+'」卡片升級！':''}${capped?'今日已達 10 次滿額獎勵，之後獎勵減半。':''}回報成功${dog?'，已更新「'+esc(dog.name)+'」的位置':newDog?'，已登記新狗狗':''}。${bonus?'<b>定位器斷線中，你的照片幫牠補上了位置！</b>':''}${ai&&ai.looks?'<br><span class="small" style="color:#444">AI：'+esc(ai.looks)+'</span>':''}${!ai?'<br><span class="small" style="color:#444">未經 AI 審核</span>':''}</div></div>`:`<div class="result n"><div class="reward">沒有通過</div><div>${esc(reason)}</div></div>`;
+  $('#result').innerHTML=valid?`<div class="result y"><div class="reward">任務完成 +${xp} 經驗 · +${bones} 罐頭</div><div>${mis&&!mis.__dup?'<b>任務「'+esc(mis.title)+'」完成！</b> ':''}${dog?'守護犬「'+esc(dog.name)+'」卡片升級！':''}${capped?'今日已達 10 次滿額獎勵，之後獎勵減半。':''}回報成功${dog?'，已更新「'+esc(dog.name)+'」的位置':newDog?'，已登記新狗狗':''}。${bonus?'<b>定位器斷線中，你的照片幫牠補上了位置！</b>':''}${ai&&ai.looks?'<br><span class="small" style="color:#444">AI：'+esc(ai.looks)+'</span>':''}${!ai?'<br><span class="small" style="color:#444">未經 AI 審核</span>':''}</div></div>`:`<div class="result n"><div class="reward">沒有通過</div><div>${esc(reason)}</div></div>`;
   S.draft=null;$('#draft').hidden=true;$('#confirm').checked=false;$('#newName').value='';
 }
 function renderRecent(){
@@ -328,6 +380,7 @@ function renderBase(){
    <div><div class="small">基地吉祥物</div><h2 style="margin:2px 0;font-size:28px">${esc(g.petName||'豆豆')}</h2><span class="chip">基地 Lv ${G.lv}</span>
    <div class="bar"><i style="width:${G.into}%;background:var(--sun)"></i></div><div class="small">經驗 ${G.into}/100</div></div></div>
   <div class="stats"><div class="stat"><b>${G.power}</b><span class="small">出戰戰力</span></div><div class="stat"><b>${G.cans}</b><span class="small">罐頭</span></div><div class="stat"><b>${G.cleared}</b><span class="small">已守住關卡</span></div></div>
+  ${missionBoard()}
   <div class="card"><div class="row"><div><h3 style="font-size:21px">防衛戰 第 ${next.n} 關</h3><div class="small">寒夜怪 ${next.count} 隻 · 建議戰力 ${next.rec}</div></div>
    <button class="btn co" data-act="battle" ${G.cards.length?'':'disabled'}>出擊</button></div>
    <div class="small" style="margin-top:6px">戰力最高的 5 張守護犬自動上場。想變強？出門拍照回報（外勤任務）。</div></div>
@@ -374,24 +427,146 @@ function renderTeam(){
   <p class="small" style="text-align:start">1. 把這個 App 的網址傳給朋友（按「分享邀請」最快）。<br>2. 朋友打開後選「加入朋友的隊伍」並輸入代碼，就會和你同一隊、一起守護基地。</p></div>
   ${S.mode==='demo'?'<div class="banner">目前是示範模式：資料只存在這個畫面，重新整理就會消失。照 README 設定 Firebase 後即可多人同步。</div>':''}
   <h2>隊員 ${S.members.length}</h2><div class="card">${S.members.map(m=>`<div class="feed"><span class="av" style="width:34px;height:34px;font-size:16px;background:var(--sky)">${esc(who(m.id).slice(0,1))}</span><div style="flex:1">${esc(who(m.id))}</div><span class="small">${esc(ago(m.joinedAt))}加入</span></div>`).join('')||'<div class="small">—</div>'}</div>
-  <button class="btn ghost" style="width:100%;margin-top:10px" data-act="leave">離開這個隊伍</button>`;
+  <button class="btn ghost" style="width:100%;margin-top:10px" data-act="leave">離開這個隊伍</button>
+  ${S.isAdmin?'':'<p style="text-align:center;margin-top:24px"><button class="btn sm ghost" data-act="adminLogin">管理員登入</button></p>'}`;
+}
+
+/* ---------- admin ---------- */
+async function loadAdmin(){
+  $('#aStamp').textContent='載入中…';
+  const timer=setTimeout(()=>{if(!S.A)$('#aStamp').textContent='資料暫時連不上，請稍後按「重新整理」'},10000);
+  try{
+    let groups=[];
+    if(F){
+      const mp=q=>q.docs.map(d=>({...d.data(),id:d.id}));
+      const gs=await F.getDocs(F.collection(F.db,'groups'));
+      groups=await Promise.all(gs.docs.map(async g=>{
+        const c=g.id,col=n=>F.collection(F.db,'groups',c,n);
+        const [dogs,members,sightings,clears]=await Promise.all([F.getDocs(col('dogs')),F.getDocs(col('members')),F.getDocs(F.query(col('sightings'),F.orderBy('t','desc'),F.limit(300))),F.getDocs(col('clears'))]);
+        return {code:c,info:g.data()||{},dogs:mp(dogs),members:mp(members),sightings:mp(sightings),clears:mp(clears)};
+      }));
+    }else{
+      groups=Object.entries(mem).filter(([k])=>k!=='$g').map(([c,g])=>({code:c,info:g.info,...Object.fromEntries(['dogs','members','sightings','clears'].map(n=>[n,Object.entries(g[n]).map(([id,v])=>({...v,id}))]))})).map(g=>({...g,sightings:g.sightings.sort((a,b)=>b.t-a.t)}));
+    }
+    S.A={groups,at:now()};clearTimeout(timer);
+    for(const g of groups)for(const m of g.members)if(m.name)S.names[m.id]=String(m.name);
+    renderAdmin();
+  }catch(e){clearTimeout(timer);console.warn(e);$('#aStamp').textContent='載入失敗：'+(e&&e.code||'錯誤')+'（需要管理員權限）'}
+}
+const name=id=>id===S.uid?'你':(S.names[id]||'使用者 '+String(id).slice(-4));
+function adminPoints(){
+  const pts=[];
+  for(const g of S.A.groups)for(const d of g.dogs){const p=dogPos(d,g.sightings);if(p)pts.push({...p,dog:d,key:g.code+':'+d.id,g})}
+  return pts;
+}
+function renderAdmin(){
+  document.querySelectorAll('#atabs button').forEach(b=>b.classList.toggle('on',b.dataset.at===S.aTab));
+  for(const k of ['map','usage','missions'])$('#a-'+k).hidden=k!==S.aTab;
+  $('#mEvOnly').hidden=$('#mKind').value!=='event';$('#mPhOnly').hidden=$('#mKind').value==='event';
+  if(S.aTab==='missions')renderAdminMissions();
+  if(!S.A)return;
+  $('#aStamp').textContent=`資料時間 ${new Date(S.A.at).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'})} · ${S.A.groups.length} 支隊伍`;
+  if(S.aTab==='map')renderAdminMap();
+  if(S.aTab==='usage')renderUsage();
+}
+function renderAdminMap(){
+  const pts=adminPoints().sort((a,b)=>a.t-b.t);
+  drawMap($('#amap'),pts,false);
+  $('#aDogs').innerHTML=pts.length?pts.map(p=>{const old=p.src!=='tracker'&&now()-p.t>24*H,c=p.src==='tracker'?'var(--sky)':old?'var(--off)':'var(--co)';
+    return `<button class="card dog ${S.aSel===p.key?'sel':''}" data-asel="${esc(p.key)}"><span class="av" style="background:${c}">${esc((p.dog.name||'?').slice(0,1))}</span><span class="t"><span class="n">${esc(p.dog.name)}</span><span class="tag">${esc(p.g.info.teamName||p.g.code)}</span>${old?'<span class="tag bad">需要有人去看看</span>':''}<br><span class="small">${esc(srcText(p))}</span></span></button>`}).join(''):'<div class="card small">目前沒有任何狗狗資料。</div>';
+  const p=pts.find(x=>x.key===S.aSel);
+  $('#aDetail').innerHTML=p?`<div class="card"><div class="row"><h3 style="font-size:22px">${esc(p.dog.name)}</h3><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">在 Google 地圖開啟</a></div>
+    <div>${esc(srcText(p))} · 隊伍：${esc(p.g.info.teamName||'')}（${esc(p.g.code)}）</div>${p.dog.features?`<div class="small">特徵：${esc(p.dog.features)}</div>`:''}
+    <div class="small">座標 ${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}${p.dog.tracker?' · 定位器 '+esc(p.dog.tracker.id)+(p.tr&&p.tr.online?' 在線':' 斷線'):''}</div>
+    <div class="thumbs">${p.g.sightings.filter(s=>s.valid&&s.dogId===p.dog.id&&s.thumb).slice(0,8).map(s=>`<img src="${esc(s.thumb)}" alt="">`).join('')}</div></div>`:'';
+}
+function renderUsage(){
+  const wk=now()-7*24*H,G=S.A.groups,users={};
+  for(const g of G){
+    for(const m of g.members)users[m.id]={id:m.id,code:g.code,team:g.info.teamName||g.code,joined:m.joinedAt,rep:0,rep7:0,val:0,last:m.joinedAt||0};
+    for(const s of g.sightings){const u=users[s.uid]||(users[s.uid]={id:s.uid,code:g.code,team:g.info.teamName||g.code,rep:0,rep7:0,val:0,last:0});u.rep++;if(s.t>wk)u.rep7++;if(s.valid)u.val++;u.last=Math.max(u.last||0,s.t)}
+  }
+  for(const sg of S.signups){const u=users[sg.id];if(!u)continue;const v=Object.values(sg.m||{});u.sign=v.length;u.att=v.filter(x=>x.attended).length}
+  const U2=Object.values(users),allS=G.flatMap(g=>g.sightings),s7=allS.filter(s=>s.t>wk);
+  const act7=new Set(s7.map(s=>s.uid)).size,vr=allS.length?Math.round(allS.filter(s=>s.valid).length/allS.length*100):0;
+  const teams=G.map(g=>{const s7g=g.sightings.filter(s=>s.t>wk);return {g,mem:g.members.length,r7:s7g.length,rt:g.sightings.length,a7:new Set(s7g.map(s=>s.uid)).size,last:Math.max(g.info.createdAt||0,...g.sightings.map(s=>s.t)),cl:Math.max(0,...g.clears.map(c=>+c.stage||0)),xp:g.sightings.filter(s=>s.valid).reduce((a,s)=>a+(+s.xp||0),0)}}).sort((a,b)=>b.r7-a.r7||b.rt-a.rt);
+  $('#a-usage').innerHTML=`<div class="kpis">
+    <div class="stat"><b>${G.length}</b><span class="small">隊伍</span></div><div class="stat"><b>${U2.length}</b><span class="small">使用者</span></div>
+    <div class="stat"><b>${act7}</b><span class="small">7 日活躍</span></div><div class="stat"><b>${s7.length}</b><span class="small">7 日回報</span></div>
+    <div class="stat"><b>${vr}%</b><span class="small">回報有效率</span></div><div class="stat"><b>${G.reduce((a,g)=>a+g.dogs.length,0)}</b><span class="small">登記動物</span></div></div>
+  <h2>隊伍</h2><div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>隊伍</th><th>代碼</th><th class="n">隊員</th><th class="n">7日活躍</th><th class="n">7日回報</th><th class="n">總回報</th><th class="n">基地等級</th><th class="n">守住關卡</th><th>最後活動</th></tr></thead><tbody>
+  ${teams.map(t=>`<tr><td data-l="隊伍"><b>${esc(t.g.info.teamName||'（未命名）')}</b></td><td data-l="代碼">${esc(t.g.code)}</td><td class="n" data-l="隊員">${t.mem}</td><td class="n" data-l="7日活躍">${t.a7}</td><td class="n" data-l="7日回報">${t.r7}</td><td class="n" data-l="總回報">${t.rt}</td><td class="n" data-l="基地等級">${Math.floor(t.xp/100)+1}</td><td class="n" data-l="守住關卡">${t.cl}</td><td data-l="最後活動">${esc(ago(t.last))}</td></tr>`).join('')||'<tr><td colspan="9" class="small">還沒有隊伍</td></tr>'}</tbody></table></div>
+  <h2>使用者</h2><div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>使用者</th><th>隊伍</th><th class="n">總回報</th><th class="n">7日回報</th><th class="n">有效率</th><th class="n">活動報名/出席</th><th>最後活動</th></tr></thead><tbody>
+  ${U2.sort((a,b)=>(b.last||0)-(a.last||0)).map(u=>`<tr><td data-l="使用者"><b>${esc(name(u.id))}</b></td><td data-l="隊伍">${esc(u.team)}</td><td class="n" data-l="總回報">${u.rep}</td><td class="n" data-l="7日回報">${u.rep7}</td><td class="n" data-l="有效率">${u.rep?Math.round(u.val/u.rep*100)+'%':'—'}</td><td class="n" data-l="報名/出席">${u.sign||0}/${u.att||0}</td><td data-l="最後活動">${esc(ago(u.last))}</td></tr>`).join('')||'<tr><td colspan="7" class="small">還沒有使用者</td></tr>'}</tbody></table></div>
+  <p class="small">回報數以每隊最近 300 筆計算。</p>`;
+}
+function renderAdminMissions(){
+  const teamName=c=>{const g=S.A&&S.A.groups.find(x=>x.code===c);return g?(g.info.teamName||c):c};
+  const list=S.missions.slice().sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  $('#aMis').innerHTML=list.length?list.map(m=>{const st=misState(m),ev=m.kind==='event',su=S.signups.filter(x=>x.m&&x.m[m.id]).map(x=>({uid:x.id,...x.m[m.id]}));
+    return `<div class="card mis ${ev?'ev':''} ${st==='ended'||st==='closed'?'done':''}"><div class="row"><b style="font-size:17px">${esc(m.title)}</b><span class="tag">${ev?'志工活動':'拍照任務'} · ${MS[st]}</span></div>
+    <div class="small">${esc(fmt(m.startAt))} – ${esc(fmt(m.endAt))}${m.place?' · '+esc(m.place):''} · 獎勵 +${+m.xp||0} 經驗 / +${+m.cans||0} 罐頭${m.dogName?' · 目標：'+esc(m.dogName):''}</div>
+    ${ev?`<div style="margin-top:8px"><b>報名 ${su.length}${m.cap>0?'/'+(+m.cap):''} 人</b> · 已簽到 ${su.filter(x=>x.attended).length} 人</div>
+      ${su.map(x=>`<div class="feed"><div style="flex:1">${esc(name(x.uid))}<br><span class="small">${esc(teamName(x.code))} · ${esc(ago(x.at))}報名</span></div>${x.attended?'<span class="good">已簽到</span>':`<button class="btn sm" data-act="checkin" data-id="${esc(m.id)}" data-uid="${esc(x.uid)}">簽到＋發獎勵</button>`}</div>`).join('')}`
+     :`<div class="small" style="margin-top:6px">已完成 ${S.A?S.A.groups.reduce((a,g)=>a+g.sightings.filter(s=>s.missionId===m.id).length,0):'—'} 次</div>`}
+    <button class="btn sm ghost" style="margin-top:8px" data-act="mToggle" data-id="${esc(m.id)}">${m.closed?'重新開放':'關閉'}</button></div>`}).join(''):'<div class="card small">還沒有發布任何任務或活動。</div>';
+}
+async function publishMission(){
+  const v=id=>$('#'+id).value.trim(),kind=v('mKind'),title=v('mTitle').slice(0,30);
+  const st=new Date(v('mStart')).getTime(),en=new Date(v('mEnd')).getTime();
+  if(!title){toast('請輸入標題');return}if(!st||!en||en<=st){toast('請設定正確的開始與結束時間');return}
+  const m={kind,title,desc:v('mDesc').slice(0,300),place:v('mPlace').slice(0,40),startAt:st,endAt:en,xp:Math.max(0,Math.min(500,+v('mXp')||0)),cans:Math.max(0,Math.min(50,+v('mCans')||0)),cap:kind==='event'?Math.max(0,+v('mCap')||0):0,dogName:kind==='photo'?v('mDog').slice(0,12):'',closed:false,createdAt:now(),by:S.uid};
+  if(await write(()=>gstore.put('missions',newId(),m))){toast('已發布：'+title);['mTitle','mDesc','mPlace','mDog'].forEach(i=>$('#'+i).value='')}
+}
+async function checkin(mid,uid){
+  const m=S.missions.find(x=>x.id===mid),sg=S.signups.find(x=>x.id===uid);if(!m||!sg||!sg.m||!sg.m[mid])return;
+  const code=sg.m[mid].code;
+  if(!await write(()=>gstore.put('bonuses',mid+'_'+uid,{code,uid,xp:+m.xp||0,cans:+m.cans||0,reason:m.title,missionId:mid,t:now(),by:S.uid})))return;
+  if(await write(()=>gstore.attend(uid,mid)))toast('已簽到，獎勵已發給 '+name(uid)+' 的隊伍');
+}
+
+/* ---------- admin login (Google) ---------- */
+async function adminLogin(){
+  if(!F||!AU){toast('示範模式不需要登入，後台已可使用');S.isAdmin=true;render();return}
+  const prov=new AU.GoogleAuthProvider();let u;
+  try{u=(await AU.linkWithPopup(AUTH.currentUser,prov)).user}
+  catch(e){
+    if(e&&(e.code==='auth/credential-already-in-use'||e.code==='auth/provider-already-linked')){try{u=(await AU.signInWithPopup(AUTH,prov)).user}catch(e2){console.error(e2);toast('登入失敗：'+(e2.code||''),5000);return}}
+    else{console.error(e);toast(e&&e.code==='auth/unauthorized-domain'?'請在 Firebase「Authentication › 設定 › 已授權網域」加入 lebensdesign347.github.io':e&&e.code==='auth/operation-not-allowed'?'請先在 Firebase 啟用 Google 登入':'登入失敗：'+(e&&e.code||''),6000);return}
+  }
+  S.uid=u.uid;await checkAdmin();
+  if(S.isAdmin){toast('管理員登入成功');S.admin=true;render();loadAdmin()}
+  else showAdminId();
+}
+async function checkAdmin(){
+  if(!F){S.isAdmin=true;return}
+  try{S.isAdmin=(await F.getDoc(F.doc(F.db,'admins',S.uid))).exists()}catch{S.isAdmin=false}
+}
+function showAdminId(){
+  const box=document.createElement('div');box.className='card';box.id='adminIdBox';
+  box.innerHTML=`<b>還不是管理員</b><p class="small">請專案擁有者到 Firebase › Firestore › 新增集合 <code>admins</code>，文件 ID 填下面這串，再按重新整理：</p><div style="font:600 15px monospace;word-break:break-all;background:var(--bg);padding:10px;border-radius:10px">${esc(S.uid)}</div><button class="btn sm ghost" style="margin-top:8px" data-act="copyUid">複製 ID</button>`;
+  const old=$('#adminIdBox');old&&old.remove();
+  (S.view==='start'?$('#v-start'):$('#v-team')).append(box);box.scrollIntoView({behavior:'smooth'});
 }
 
 /* ---------- shell ---------- */
 function render(){
-  const v=!S.code?'start':S.tab;
+  const v=S.admin?'admin':!S.code?'start':S.tab;
   if(S.view!==v){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));S.view=v;window.scrollTo(0,0)}
-  $('#tabs').hidden=!S.code;
+  $('#tabs').hidden=!S.code||S.admin;$('#adminBtn').hidden=!S.isAdmin||S.admin;
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));
   const hc=$('#hdrCode');hc.hidden=!S.code;if(S.code)hc.querySelector('b').textContent=S.code;
   if(v==='start'){$('#startPet').innerHTML=petSVG(0,2);$('#modeNote').textContent=S.mode==='loading'?'連線中…':S.mode==='live'?'已連線：隊伍資料會在所有隊員之間即時同步':'示範模式：尚未設定 Firebase，資料只存在這個畫面';$('#modeNote').hidden=S.mode==='live'}
   if(v==='map')renderMap();
   if(v==='base')renderBase();
   if(v==='team')renderTeam();
+  if(v==='admin')renderAdmin();
   if(v==='report')renderRecent();
 }
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab]');if(t){if(S.battle)stopBattle();S.bDone=false;S.tab=t.dataset.tab;if(S.pick){S.pick=false;$('#mapfig').classList.remove('pick')}render();return}
+  const at=e.target.closest('[data-at]');if(at){S.aTab=at.dataset.at;renderAdmin();if(!S.A&&S.aTab!=='missions')loadAdmin();return}
+  const as=e.target.closest('[data-asel]');if(as){S.aSel=as.dataset.asel;renderAdminMap();$('#amapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
   const sel=e.target.closest('[data-sel]');if(sel){S.sel=sel.dataset.sel;renderMap();$('#mapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
   const a=e.target.closest('[data-act]');if(!a)return;
   const act=a.dataset.act;
@@ -413,6 +588,16 @@ document.addEventListener('click',async e=>{
   if(act==='toggleTrk'){const d=S.dogs.find(x=>x.id===a.dataset.id);if(d&&d.tracker)write(()=>store.patch(S.code,'dogs',d.id,{tracker:{...d.tracker,offline:!d.tracker.offline,lastPing:now()}}))}
   if(act==='up'){if(gameState().cans<3)return;a.disabled=true;if(await write(()=>store.put(S.code,'upgrades',newId(),{t:now(),uid:S.uid,dogId:a.dataset.id})))toast('強化成功！');}
   if(act==='battle')startBattle();
+  if(act==='admin'){if(S.battle)stopBattle();S.admin=true;render();if(!S.A)loadAdmin()}
+  if(act==='adminLogin')adminLogin();
+  if(act==='copyUid'){try{await navigator.clipboard.writeText(S.uid);toast('已複製')}catch{toast(S.uid)}}
+  if(act==='adminExit'){S.admin=false;S.view=null;render()}
+  if(act==='aReload')loadAdmin();
+  if(act==='mPublish')publishMission();
+  if(act==='mToggle'){const m=S.missions.find(x=>x.id===a.dataset.id);if(m)write(()=>gstore.patch('missions',m.id,{closed:!m.closed}))}
+  if(act==='checkin'){a.disabled=true;await checkin(a.dataset.id,a.dataset.uid)}
+  if(act==='sign')setSign(a.dataset.id,true);
+  if(act==='unsign')setSign(a.dataset.id,false);
   if(act==='flag'){if(await write(()=>store.flag(S.code,a.dataset.id)))toast('已檢舉，這筆回報不再計分')}
   if(act==='gps'&&S.draft)autoLocate(S.draft,a);
   if(act==='install'){if(deferredPrompt){deferredPrompt.prompt();deferredPrompt=null;$('#installBtn').hidden=true}}
@@ -420,7 +605,7 @@ document.addEventListener('click',async e=>{
   if(act==='copy'){const c=S.code||S.pendingCode,url=location.origin+location.pathname,msg=`一起來守護街上的毛孩！打開浪浪雷達 ${url} ，選「加入朋友的隊伍」，輸入隊伍代碼：${c}`;if(navigator.share){try{await navigator.share({title:'浪浪雷達',text:msg});return}catch(e){if(e&&e.name==='AbortError')return}}try{await navigator.clipboard.writeText(msg);toast('已複製邀請訊息')}catch{toast('隊伍代碼：'+c)}}
   if(act==='leave'){unsubs.forEach(f=>f());unsubs=[];S.code=null;ls.set('lr_code',null);S.group=null;S.dogs=[];S.sightings=[];S.upgrades=[];S.clears=[];S.members=[];S.sel=null;stopBattle();stStep('stChoose');render()}
 });
-setInterval(()=>{if(S.view==='map'&&!S.pick)renderMap()},15000);
+setInterval(()=>{if(S.view==='map'&&!S.pick)renderMap();if(S.view==='admin'&&S.aTab==='map'&&S.A)renderAdminMap()},15000);
 
 let deferredPrompt=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;$('#installBtn').hidden=false});
@@ -437,12 +622,16 @@ render();
       const [A,Au,Fs]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
       const app=A.initializeApp(cfg),auth=Au.getAuth(app);
       const db=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache()});
-      const user=await new Promise((res,rej)=>{const off=Au.onAuthStateChanged(auth,u=>{if(u){off();res(u)}},rej);Au.signInAnonymously(auth).catch(rej)});
+      await auth.authStateReady();
+      const user=auth.currentUser||(await Au.signInAnonymously(auth)).user;
+      AU=Au;AUTH=auth;
       S.uid=user.uid;F={...Fs,db};
       if(window.AI_REVIEW&&window.AI_REVIEW.enabled){try{const Ai=await import(B+'firebase-ai.js');AIM=Ai.getGenerativeModel(Ai.getAI(app,{backend:new Ai.GoogleAIBackend()}),{model:window.AI_REVIEW.model})}catch(e){console.error(e);AIM=null}}
     }catch(e){console.error(e);F=null;toast('Firebase 連線失敗，先以示範模式執行',4500)}
   }
   S.mode=F?'live':'demo';
+  await checkAdmin();
+  subGlobal();
   const saved=ls.get('lr_code');
   if(saved&&F){const g=await store.getGroup(saved).catch(()=>null);if(g){S.nick=ls.get('lr_nick')||'隊員';enter(saved,true);return}ls.set('lr_code',null)}
   render();fillDogSel();
