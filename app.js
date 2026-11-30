@@ -603,7 +603,7 @@ async function afterGoogle(next){
   else{toast('綁定成功！之後換裝置也能找回進度');render()}
 }
 async function adminLogin(){
-  if(!F||!AU){toast('示範模式不需要登入，後台已可使用');S.isAdmin=true;render();return}
+  if(!F||!AU){toast(S.fbErr?'Firebase 沒有連上（'+S.fbErr+'），請關掉其他分頁後重新整理':'示範模式不需要登入，後台已可使用',8000);if(!S.fbErr){S.isAdmin=true;render()}return}
   try{const u=await googleSignIn('admin');if(u)await afterGoogle('admin')}catch(e){console.error(e);authErrBox(e,'admin')}
 }
 async function checkAdmin(){
@@ -624,7 +624,7 @@ function render(){
   $('#tabs').hidden=!S.code||S.admin;$('#adminBtn').hidden=!S.isAdmin||S.admin;
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));
   const hc=$('#hdrCode');hc.hidden=!S.code;if(S.code)hc.querySelector('b').textContent=S.code;
-  if(v==='start'){$('#startPet').innerHTML=petSVG(0,2);$('#modeNote').textContent=S.mode==='loading'?'連線中…':S.mode==='live'?'已連線：隊伍資料會在所有隊員之間即時同步':'示範模式：尚未設定 Firebase，資料只存在這個畫面';$('#modeNote').hidden=S.mode==='live'}
+  if(v==='start'){$('#startPet').innerHTML=petSVG(0,2);$('#modeNote').textContent=S.mode==='loading'?'連線中…':S.mode==='live'?'已連線：隊伍資料會在所有隊員之間即時同步':(S.fbErr?'⚠️ Firebase 連線失敗（'+S.fbErr+'），目前是示範模式。請關掉其他浪浪雷達分頁後重新整理。':'示範模式：尚未設定 Firebase，資料只存在這個畫面');$('#modeNote').hidden=S.mode==='live'}
   if(v==='map')renderMap();
   if(v==='base')renderBase();
   if(v==='team')renderTeam();
@@ -694,7 +694,7 @@ render();
       const V='13.3.0',B=`https://www.gstatic.com/firebasejs/${V}/`;
       const [A,Au,Fs]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
       const app=A.initializeApp(cfg),auth=Au.getAuth(app);
-      const db=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache()});
+      let db;try{db=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache({tabManager:Fs.persistentMultipleTabManager()})})}catch(e){console.warn(e);db=Fs.getFirestore(app)}
       await auth.authStateReady();
       try{await Au.getRedirectResult(auth)}catch(e){
         if(e&&e.code==='auth/credential-already-in-use'){const cred=Au.GoogleAuthProvider.credentialFromError(e);if(cred){ls.set('lr_code',null);await Au.signInWithCredential(auth,cred)}}
@@ -704,7 +704,7 @@ render();
       AU=Au;AUTH=auth;
       S.uid=user.uid;F={...Fs,db};
       if(window.AI_REVIEW&&window.AI_REVIEW.enabled){try{const Ai=await import(B+'firebase-ai.js');AIM=Ai.getGenerativeModel(Ai.getAI(app,{backend:new Ai.GoogleAIBackend()}),{model:window.AI_REVIEW.model})}catch(e){console.error(e);AIM=null}}
-    }catch(e){console.error(e);F=null;toast('Firebase 連線失敗，先以示範模式執行',4500)}
+    }catch(e){console.error(e);F=null;S.fbErr=(e&&(e.code||e.message))||'unknown';toast('Firebase 連線失敗：'+S.fbErr,8000)}
   }
   S.mode=F?'live':'demo';
   await checkAdmin();
