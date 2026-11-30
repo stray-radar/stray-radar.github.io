@@ -42,6 +42,11 @@ service cloud.firestore {
     }
 
     // 任務與志工活動：大家可讀，只有管理員能發布
+    // 每位玩家記住自己的隊伍（換裝置找回進度用）
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
     match /missions/{id} {
       allow read: if signedIn();
       allow write: if isAdmin();

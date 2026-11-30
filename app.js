@@ -97,9 +97,11 @@ async function joinGroup(){
 }
 const needNick=()=>{const n=($('#nick').value||'').trim().slice(0,12);if(!n){toast('請先輸入你的暱稱');$('#nick').focus();return false}S.nick=n;ls.set('lr_nick',n);return true};
 const stStep=id=>{$('#stHero').hidden=id!=='stChoose';for(const k of ['stChoose','stCreate','stJoin','stDone'])$('#'+k).hidden=k!==id;window.scrollTo(0,0);if(id==='stJoin')$('#joinCode').focus()};
+const saveMe=code=>{if(F)F.setDoc(F.doc(F.db,'users',S.uid),{code:code||null,nick:S.nick||ls.get('lr_nick')||'',t:now()}).catch(e=>console.warn(e))};
 async function enter(code,isMember){
   if(!isMember&&!await write(()=>store.put(code,'members',S.uid,{joinedAt:now(),name:S.nick||'隊員'})))return;
   S.code=code;ls.set('lr_code',code);S.tab='map';S.view=null;
+  saveMe(code);
   subscribe(code);subBonuses(code);render();
 }
 
@@ -420,6 +422,26 @@ function startBattle(){
     B.raf=requestAnimationFrame(loop)};
   B.raf=requestAnimationFrame(loop);
 }
+function acctCard(){
+  if(!AUTH||!AUTH.currentUser)return '';
+  const u=AUTH.currentUser;
+  return u.isAnonymous?`<div class="card"><b>保存你的進度</b><p class="small">目前進度只存在這支手機的這個瀏覽器。綁定 Google 帳號後，換手機、換瀏覽器或清除資料都能找回隊伍。</p><button class="btn co" data-act="bind">綁定 Google 帳號</button></div>`
+    :`<div class="card small">已綁定 Google 帳號：${esc(u.email||'')}，在其他裝置用「用 Google 找回進度」登入即可。</div>`;
+}
+async function bindGoogle(){
+  if(!AU||!AUTH)return;
+  const prov=new AU.GoogleAuthProvider();
+  try{await AU.linkWithPopup(AUTH.currentUser,prov);toast('綁定成功！之後換裝置也能找回進度');render()}
+  catch(e){
+    if(e&&e.code==='auth/credential-already-in-use'){toast('這個 Google 帳號已有進度，切換過去…');try{await AU.signInWithPopup(AUTH,prov);ls.set('lr_code',null);location.reload()}catch(e2){toast('登入失敗：'+(e2.code||''))}}
+    else toast(e&&e.code==='auth/unauthorized-domain'?'請在 Firebase 已授權網域加入 lebensdesign347.github.io':e&&e.code==='auth/operation-not-allowed'?'請先在 Firebase 啟用 Google 登入':'綁定失敗：'+(e&&e.code||''),6000);
+  }
+}
+async function restoreGoogle(){
+  if(!AU||!AUTH){toast('示範模式無法登入');return}
+  try{await AU.signInWithPopup(AUTH,new AU.GoogleAuthProvider());ls.set('lr_code',null);location.reload()}
+  catch(e){toast(e&&e.code==='auth/unauthorized-domain'?'請在 Firebase 已授權網域加入 lebensdesign347.github.io':'登入失敗：'+(e&&e.code||''),6000)}
+}
 function renderTeam(){
   resolveNames(S.members.map(m=>m.id));
   $('#v-team').innerHTML=`<div class="card" style="text-align:center"><h3 style="font-size:22px">${esc((S.group||{}).teamName||'我的隊伍')}</h3><div class="small" style="margin-top:6px">隊伍代碼</div><div class="code">${esc(S.code)}</div>
@@ -428,6 +450,7 @@ function renderTeam(){
   ${S.mode==='demo'?'<div class="banner">目前是示範模式：資料只存在這個畫面，重新整理就會消失。照 README 設定 Firebase 後即可多人同步。</div>':''}
   <h2>隊員 ${S.members.length}</h2><div class="card">${S.members.map(m=>`<div class="feed"><span class="av" style="width:34px;height:34px;font-size:16px;background:var(--sky)">${esc(who(m.id).slice(0,1))}</span><div style="flex:1">${esc(who(m.id))}</div><span class="small">${esc(ago(m.joinedAt))}加入</span></div>`).join('')||'<div class="small">—</div>'}</div>
   <button class="btn ghost" style="width:100%;margin-top:10px" data-act="leave">離開這個隊伍</button>
+  ${acctCard()}
   ${S.isAdmin?'':'<p style="text-align:center;margin-top:24px"><button class="btn sm ghost" data-act="adminLogin">管理員登入</button></p>'}`;
 }
 
@@ -590,6 +613,8 @@ document.addEventListener('click',async e=>{
   if(act==='battle')startBattle();
   if(act==='admin'){if(S.battle)stopBattle();S.admin=true;render();if(!S.A)loadAdmin()}
   if(act==='adminLogin')adminLogin();
+  if(act==='bind')bindGoogle();
+  if(act==='restore')restoreGoogle();
   if(act==='copyUid'){try{await navigator.clipboard.writeText(S.uid);toast('已複製')}catch{toast(S.uid)}}
   if(act==='adminExit'){S.admin=false;S.view=null;render()}
   if(act==='aReload')loadAdmin();
@@ -603,7 +628,7 @@ document.addEventListener('click',async e=>{
   if(act==='install'){if(deferredPrompt){deferredPrompt.prompt();deferredPrompt=null;$('#installBtn').hidden=true}}
   if(act==='retreat'||act==='backBase'){stopBattle();S.bDone=false;renderBase()}
   if(act==='copy'){const c=S.code||S.pendingCode,url=location.origin+location.pathname,msg=`一起來守護街上的毛孩！打開浪浪雷達 ${url} ，選「加入朋友的隊伍」，輸入隊伍代碼：${c}`;if(navigator.share){try{await navigator.share({title:'浪浪雷達',text:msg});return}catch(e){if(e&&e.name==='AbortError')return}}try{await navigator.clipboard.writeText(msg);toast('已複製邀請訊息')}catch{toast('隊伍代碼：'+c)}}
-  if(act==='leave'){unsubs.forEach(f=>f());unsubs=[];S.code=null;ls.set('lr_code',null);S.group=null;S.dogs=[];S.sightings=[];S.upgrades=[];S.clears=[];S.members=[];S.sel=null;stopBattle();stStep('stChoose');render()}
+  if(act==='leave'){saveMe(null);unsubs.forEach(f=>f());unsubs=[];S.code=null;ls.set('lr_code',null);S.group=null;S.dogs=[];S.sightings=[];S.upgrades=[];S.clears=[];S.members=[];S.sel=null;stopBattle();stStep('stChoose');render()}
 });
 setInterval(()=>{if(S.view==='map'&&!S.pick)renderMap();if(S.view==='admin'&&S.aTab==='map'&&S.A)renderAdminMap()},15000);
 
@@ -632,8 +657,15 @@ render();
   S.mode=F?'live':'demo';
   await checkAdmin();
   subGlobal();
-  const saved=ls.get('lr_code');
-  if(saved&&F){const g=await store.getGroup(saved).catch(()=>null);if(g){S.nick=ls.get('lr_nick')||'隊員';enter(saved,true);return}ls.set('lr_code',null)}
+  let saved=ls.get('lr_code');
+  if(F){
+    try{const me=await F.getDoc(F.doc(F.db,'users',S.uid));if(me.exists()){const d=me.data();if(d.code)saved=d.code;if(d.nick&&!ls.get('lr_nick')){ls.set('lr_nick',d.nick);$('#nick').value=d.nick}}}catch(e){console.warn(e)}
+    if(saved){
+      let g,failed=false;try{g=await store.getGroup(saved)}catch(e){failed=true;console.warn(e)}
+      if(g||failed){S.nick=ls.get('lr_nick')||'隊員';enter(saved,true);return}
+      ls.set('lr_code',null);
+    }
+  }
   render();fillDogSel();
 })();
 
