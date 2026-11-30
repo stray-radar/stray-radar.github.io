@@ -68,7 +68,7 @@ Firebase 免費方案每天約 5 萬次讀取、2 萬次寫入。每位玩家每
 ## 管理後台（犬舍夥伴用）
 後台和 App 在同一個網址，一般玩家看不到。設定一次：
 1. Firebase › Authentication › 登入方式 › 啟用「Google」。
-2. Authentication › 設定 › 已授權網域 › 新增 `lebensdesign347.github.io`。
+2. Authentication › 設定 › 已授權網域 › 新增 `stray-radar.github.io`。
 3. Firestore › 規則：貼上最新的 `firestore.rules` 並發布。
 4. 管理員在 App 按「管理員登入」用 Google 登入，畫面會顯示一串 ID。
 5. 擁有者到 Firestore › 資料 › 新增集合 `admins`，文件 ID 貼上那串 ID（欄位隨便填一個，例如 role = admin），儲存。

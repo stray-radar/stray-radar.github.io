@@ -574,7 +574,7 @@ async function checkin(mid,uid){
 /* ---------- admin login (Google) ---------- */
 const POPUP_FAIL=['auth/popup-blocked','auth/internal-error','auth/web-storage-unsupported','auth/operation-not-supported-in-this-environment'];
 function authErrBox(e,act){
-  const c=(e&&e.code)||'unknown',hint={'auth/unauthorized-domain':'請到 Firebase › Authentication › 設定 › 已授權網域，新增 lebensdesign347.github.io','auth/operation-not-allowed':'請到 Firebase › Authentication › 登入方式，啟用 Google','auth/popup-closed-by-user':'登入視窗被關掉了，可以改用下方「跳轉方式登入」','auth/network-request-failed':'網路連線失敗，請確認網路後再試'}[c]||'';
+  const c=(e&&e.code)||'unknown',hint={'auth/unauthorized-domain':'請到 Firebase › Authentication › 設定 › 已授權網域，新增 stray-radar.github.io','auth/operation-not-allowed':'請到 Firebase › Authentication › 登入方式，啟用 Google','auth/popup-closed-by-user':'登入視窗被關掉了，可以改用下方「跳轉方式登入」','auth/network-request-failed':'網路連線失敗，請確認網路後再試'}[c]||'';
   const box=document.createElement('div');box.className='card';box.id='authErr';
   box.innerHTML=`<b class="bad">Google 登入失敗</b><div class="small" style="margin:6px 0">錯誤代碼：<code>${esc(c)}</code><br>${esc(hint||(e&&e.message)||'')}</div><button class="btn sm" data-act="redirLogin" data-next="${esc(act)}">改用跳轉方式登入</button>`;
   const old=$('#authErr');old&&old.remove();
