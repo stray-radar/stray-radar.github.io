@@ -26,7 +26,7 @@ const store={
   async flag(c,id){if(F)return F.updateDoc(F.doc(F.db,'groups',c,'sightings',id),{flags:F.arrayUnion(S.uid)});const s=mem[c].sightings[id];s.flags=[...new Set([...(s.flags||[]),S.uid])];memEmit(c)}
 };
 const newId=()=>now().toString(36)+Math.random().toString(36).slice(2,7);
-async function write(fn){try{await fn();return true}catch(e){console.error(e);const c=e&&e.code;if(c==='permission-denied')toast('沒有權限，請重新加入隊伍');else if(c==='resource-exhausted')toast('今天的免費額度用完了，明天再試');else if(c==='unavailable')toast('目前離線，連上網路後再試');else toast('儲存失敗，請稍後再試');return false}}
+async function write(fn){try{await fn();return true}catch(e){console.error(e);const c=e&&e.code;if(c==='permission-denied')toast('資料庫拒絕存取（permission-denied）：請確認 Firestore「規則」已發布',5000);else if(c==='resource-exhausted')toast('今天的免費額度用完了，明天再試');else if(c==='unavailable')toast('目前離線，連上網路後再試');else toast('儲存失敗，請稍後再試');return false}}
 
 function subscribe(c){
   unsubs.forEach(f=>f());unsubs=[];S.loaded=false;
