@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMember(code) {
+      return signedIn() && exists(/databases/$(database)/documents/groups/$(code)/members/$(request.auth.uid));
+    }
+
+    match /groups/{code} {
+      // 知道 6 碼隊伍代碼的人才能讀到隊伍（用來加入）
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
+      allow update: if isMember(code);
+      allow delete: if false;
+
+      // 隊員名單：每個人只能寫自己那一筆（= 加入隊伍）
+      match /members/{uid} {
+        allow read: if isMember(code);
+        allow write: if signedIn() && request.auth.uid == uid
+                     && exists(/databases/$(database)/documents/groups/$(code));
+      }
+
+      // 回報照片：只能用自己的身分新增；隊友只能加上「檢舉」
+      match /sightings/{id} {
+        allow read: if isMember(code);
+        allow create: if isMember(code) && request.resource.data.uid == request.auth.uid;
+        allow update: if isMember(code)
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flags']);
+        allow delete: if false;
+      }
+
+      // 狗狗名冊、卡片強化、關卡紀錄
+      match /{col}/{id} {
+        allow read: if isMember(code);
+        allow create, update: if isMember(code) && col in ['dogs', 'upgrades', 'clears'];
+        allow delete: if false;
+      }
+    }
+  }
+}

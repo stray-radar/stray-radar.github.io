@@ -1,0 +1,17 @@
+// ① 到 Firebase 主控台 › 專案設定 › 你的應用程式 › 網頁應用程式，複製 firebaseConfig，貼到下面取代整個物件。
+// 還沒貼之前，App 會以「示範模式」執行（資料不會儲存、不能多人同步）。
+window.FIREBASE_CONFIG = {
+  apiKey: "貼上你的 apiKey",
+  authDomain: "",
+  projectId: "",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: ""
+};
+
+// ② （進階、可選）AI 照片審核：在 Firebase 主控台啟用 AI Logic（Gemini Developer API）與 App Check 後，把 enabled 改成 true。
+// model 名稱請以 Firebase AI Logic 文件「支援的模型」清單為準。
+window.AI_REVIEW = {
+  enabled: false,
+  model: "gemini-3-flash-preview"
+};
