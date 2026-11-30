@@ -430,17 +430,11 @@ function acctCard(){
 }
 async function bindGoogle(){
   if(!AU||!AUTH)return;
-  const prov=new AU.GoogleAuthProvider();
-  try{await AU.linkWithPopup(AUTH.currentUser,prov);toast('綁定成功！之後換裝置也能找回進度');render()}
-  catch(e){
-    if(e&&e.code==='auth/credential-already-in-use'){toast('這個 Google 帳號已有進度，切換過去…');try{await AU.signInWithPopup(AUTH,prov);ls.set('lr_code',null);location.reload()}catch(e2){toast('登入失敗：'+(e2.code||''))}}
-    else toast(e&&e.code==='auth/unauthorized-domain'?'請在 Firebase 已授權網域加入 lebensdesign347.github.io':e&&e.code==='auth/operation-not-allowed'?'請先在 Firebase 啟用 Google 登入':'綁定失敗：'+(e&&e.code||''),6000);
-  }
+  try{const u=await googleSignIn('bind');if(u)await afterGoogle('bind')}catch(e){console.error(e);authErrBox(e,'bind')}
 }
 async function restoreGoogle(){
   if(!AU||!AUTH){toast('示範模式無法登入');return}
-  try{await AU.signInWithPopup(AUTH,new AU.GoogleAuthProvider());ls.set('lr_code',null);location.reload()}
-  catch(e){toast(e&&e.code==='auth/unauthorized-domain'?'請在 Firebase 已授權網域加入 lebensdesign347.github.io':'登入失敗：'+(e&&e.code||''),6000)}
+  try{const u=await googleSignIn('restore');if(u){ls.set('lr_code',null);await afterGoogle('restore')}}catch(e){console.error(e);authErrBox(e,'restore')}
 }
 function renderTeam(){
   resolveNames(S.members.map(m=>m.id));
@@ -549,17 +543,39 @@ async function checkin(mid,uid){
 }
 
 /* ---------- admin login (Google) ---------- */
+const POPUP_FAIL=['auth/popup-blocked','auth/internal-error','auth/web-storage-unsupported','auth/operation-not-supported-in-this-environment'];
+function authErrBox(e,act){
+  const c=(e&&e.code)||'unknown',hint={'auth/unauthorized-domain':'請到 Firebase › Authentication › 設定 › 已授權網域，新增 lebensdesign347.github.io','auth/operation-not-allowed':'請到 Firebase › Authentication › 登入方式，啟用 Google','auth/popup-closed-by-user':'登入視窗被關掉了，可以改用下方「跳轉方式登入」','auth/network-request-failed':'網路連線失敗，請確認網路後再試'}[c]||'';
+  const box=document.createElement('div');box.className='card';box.id='authErr';
+  box.innerHTML=`<b class="bad">Google 登入失敗</b><div class="small" style="margin:6px 0">錯誤代碼：<code>${esc(c)}</code><br>${esc(hint||(e&&e.message)||'')}</div><button class="btn sm" data-act="redirLogin" data-next="${esc(act)}">改用跳轉方式登入</button>`;
+  const old=$('#authErr');old&&old.remove();
+  (S.view==='start'?$('#v-start'):S.view==='team'?$('#v-team'):$('#app')).append(box);box.scrollIntoView({behavior:'smooth'});
+}
+async function googleSignIn(next){
+  const cu=AUTH.currentUser;
+  if(cu&&cu.providerData.some(p=>p.providerId==='google.com'))return cu;
+  const prov=new AU.GoogleAuthProvider();
+  try{return (await AU.linkWithPopup(cu,prov)).user}
+  catch(e){
+    if(e&&e.code==='auth/credential-already-in-use'){const cred=AU.GoogleAuthProvider.credentialFromError(e);if(cred){ls.set('lr_code',null);return (await AU.signInWithCredential(AUTH,cred)).user}}
+    if(e&&POPUP_FAIL.includes(e.code)){await redirectLogin(next);return null}
+    throw e;
+  }
+}
+async function redirectLogin(next){
+  try{sessionStorage.setItem('lr_after',next||'')}catch{}
+  const prov=new AU.GoogleAuthProvider(),cu=AUTH.currentUser;
+  if(cu&&cu.isAnonymous)await AU.linkWithRedirect(cu,prov);else await AU.signInWithRedirect(AUTH,prov);
+}
+async function afterGoogle(next){
+  S.uid=AUTH.currentUser.uid;
+  if(next==='admin'){await checkAdmin();if(S.isAdmin){toast('管理員登入成功');S.admin=true;render();loadAdmin()}else{render();showAdminId()}}
+  else if(next==='restore'){location.reload()}
+  else{toast('綁定成功！之後換裝置也能找回進度');render()}
+}
 async function adminLogin(){
   if(!F||!AU){toast('示範模式不需要登入，後台已可使用');S.isAdmin=true;render();return}
-  const prov=new AU.GoogleAuthProvider();let u;
-  try{u=(await AU.linkWithPopup(AUTH.currentUser,prov)).user}
-  catch(e){
-    if(e&&(e.code==='auth/credential-already-in-use'||e.code==='auth/provider-already-linked')){try{u=(await AU.signInWithPopup(AUTH,prov)).user}catch(e2){console.error(e2);toast('登入失敗：'+(e2.code||''),5000);return}}
-    else{console.error(e);toast(e&&e.code==='auth/unauthorized-domain'?'請在 Firebase「Authentication › 設定 › 已授權網域」加入 lebensdesign347.github.io':e&&e.code==='auth/operation-not-allowed'?'請先在 Firebase 啟用 Google 登入':'登入失敗：'+(e&&e.code||''),6000);return}
-  }
-  S.uid=u.uid;await checkAdmin();
-  if(S.isAdmin){toast('管理員登入成功');S.admin=true;render();loadAdmin()}
-  else showAdminId();
+  try{const u=await googleSignIn('admin');if(u)await afterGoogle('admin')}catch(e){console.error(e);authErrBox(e,'admin')}
 }
 async function checkAdmin(){
   if(!F){S.isAdmin=true;return}
@@ -615,6 +631,7 @@ document.addEventListener('click',async e=>{
   if(act==='adminLogin')adminLogin();
   if(act==='bind')bindGoogle();
   if(act==='restore')restoreGoogle();
+  if(act==='redirLogin'){try{await redirectLogin(a.dataset.next)}catch(e){console.error(e);toast('登入失敗：'+(e.code||''),6000)}}
   if(act==='copyUid'){try{await navigator.clipboard.writeText(S.uid);toast('已複製')}catch{toast(S.uid)}}
   if(act==='adminExit'){S.admin=false;S.view=null;render()}
   if(act==='aReload')loadAdmin();
@@ -648,6 +665,10 @@ render();
       const app=A.initializeApp(cfg),auth=Au.getAuth(app);
       const db=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache()});
       await auth.authStateReady();
+      try{await Au.getRedirectResult(auth)}catch(e){
+        if(e&&e.code==='auth/credential-already-in-use'){const cred=Au.GoogleAuthProvider.credentialFromError(e);if(cred){ls.set('lr_code',null);await Au.signInWithCredential(auth,cred)}}
+        else{console.error(e);S.redirErr=e}
+      }
       const user=auth.currentUser||(await Au.signInAnonymously(auth)).user;
       AU=Au;AUTH=auth;
       S.uid=user.uid;F={...Fs,db};
@@ -657,6 +678,8 @@ render();
   S.mode=F?'live':'demo';
   await checkAdmin();
   subGlobal();
+  let after='';try{after=sessionStorage.getItem('lr_after')||'';sessionStorage.removeItem('lr_after')}catch{}
+  if(after&&F){setTimeout(()=>{if(S.redirErr)authErrBox(S.redirErr,after);else if(AUTH.currentUser&&!AUTH.currentUser.isAnonymous)afterGoogle(after==='restore'?'bind':after)},300)}
   let saved=ls.get('lr_code');
   if(F){
     try{const me=await F.getDoc(F.doc(F.db,'users',S.uid));if(me.exists()){const d=me.data();if(d.code)saved=d.code;if(d.nick&&!ls.get('lr_nick')){ls.set('lr_nick',d.nick);$('#nick').value=d.nick}}}catch(e){console.warn(e)}
