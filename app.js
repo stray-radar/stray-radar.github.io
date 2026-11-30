@@ -97,7 +97,7 @@ async function joinGroup(){
 }
 const needNick=()=>{const n=($('#nick').value||'').trim().slice(0,12);if(!n){toast('請先輸入你的暱稱');$('#nick').focus();return false}S.nick=n;ls.set('lr_nick',n);return true};
 const stStep=id=>{$('#stHero').hidden=id!=='stChoose';for(const k of ['stChoose','stCreate','stJoin','stDone'])$('#'+k).hidden=k!==id;window.scrollTo(0,0);if(id==='stJoin')$('#joinCode').focus()};
-const saveMe=code=>{if(F)F.setDoc(F.doc(F.db,'users',S.uid),{code:code||null,nick:S.nick||ls.get('lr_nick')||'',t:now()}).catch(e=>console.warn(e))};
+const saveMe=code=>{if(F)F.setDoc(F.doc(F.db,'users',S.uid),{code:code||null,nick:S.nick||ls.get('lr_nick')||'',t:now(),google:!!(AUTH&&AUTH.currentUser&&!AUTH.currentUser.isAnonymous)}).catch(e=>console.warn(e))};
 async function enter(code,isMember){
   if(!isMember&&!await write(()=>store.put(code,'members',S.uid,{joinedAt:now(),name:S.nick||'隊員'})))return;
   S.code=code;ls.set('lr_code',code);S.tab='map';S.view=null;
@@ -465,7 +465,10 @@ async function loadAdmin(){
     }else{
       groups=Object.entries(mem).filter(([k])=>k!=='$g').map(([c,g])=>({code:c,info:g.info,...Object.fromEntries(['dogs','members','sightings','clears'].map(n=>[n,Object.entries(g[n]).map(([id,v])=>({...v,id}))]))})).map(g=>({...g,sightings:g.sightings.sort((a,b)=>b.t-a.t)}));
     }
-    S.A={groups,at:now()};clearTimeout(timer);
+    let users=[];
+    if(F){try{users=(await F.getDocs(F.collection(F.db,'users'))).docs.map(d=>({...d.data(),id:d.id}))}catch(e){console.warn(e)}}
+    for(const u of users)if(u.nick)S.names[u.id]=String(u.nick);
+    S.A={groups,users,at:now()};clearTimeout(timer);
     for(const g of groups)for(const m of g.members)if(m.name)S.names[m.id]=String(m.name);
     renderAdmin();
   }catch(e){clearTimeout(timer);console.warn(e);$('#aStamp').textContent='載入失敗：'+(e&&e.code||'錯誤')+'（需要管理員權限）'}
@@ -503,6 +506,7 @@ function renderUsage(){
     for(const m of g.members)users[m.id]={id:m.id,code:g.code,team:g.info.teamName||g.code,joined:m.joinedAt,rep:0,rep7:0,val:0,last:m.joinedAt||0};
     for(const s of g.sightings){const u=users[s.uid]||(users[s.uid]={id:s.uid,code:g.code,team:g.info.teamName||g.code,rep:0,rep7:0,val:0,last:0});u.rep++;if(s.t>wk)u.rep7++;if(s.valid)u.val++;u.last=Math.max(u.last||0,s.t)}
   }
+  for(const a of (S.A.users||[])){const g=G.find(x=>x.code===a.code);const u=users[a.id]||(users[a.id]={id:a.id,code:g?g.code:null,team:g?(g.info.teamName||g.code):'（未加入隊伍）',rep:0,rep7:0,val:0,last:0});u.last=Math.max(u.last||0,+a.t||0);u.google=!!a.google}
   for(const sg of S.signups){const u=users[sg.id];if(!u)continue;const v=Object.values(sg.m||{});u.sign=v.length;u.att=v.filter(x=>x.attended).length}
   const U2=Object.values(users),allS=G.flatMap(g=>g.sightings),s7=allS.filter(s=>s.t>wk);
   const act7=new Set(s7.map(s=>s.uid)).size,vr=allS.length?Math.round(allS.filter(s=>s.valid).length/allS.length*100):0;
@@ -511,11 +515,36 @@ function renderUsage(){
     <div class="stat"><b>${G.length}</b><span class="small">隊伍</span></div><div class="stat"><b>${U2.length}</b><span class="small">使用者</span></div>
     <div class="stat"><b>${act7}</b><span class="small">7 日活躍</span></div><div class="stat"><b>${s7.length}</b><span class="small">7 日回報</span></div>
     <div class="stat"><b>${vr}%</b><span class="small">回報有效率</span></div><div class="stat"><b>${G.reduce((a,g)=>a+g.dogs.length,0)}</b><span class="small">登記動物</span></div></div>
-  <h2>隊伍</h2><div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>隊伍</th><th>代碼</th><th class="n">隊員</th><th class="n">7日活躍</th><th class="n">7日回報</th><th class="n">總回報</th><th class="n">基地等級</th><th class="n">守住關卡</th><th>最後活動</th></tr></thead><tbody>
-  ${teams.map(t=>`<tr><td data-l="隊伍"><b>${esc(t.g.info.teamName||'（未命名）')}</b></td><td data-l="代碼">${esc(t.g.code)}</td><td class="n" data-l="隊員">${t.mem}</td><td class="n" data-l="7日活躍">${t.a7}</td><td class="n" data-l="7日回報">${t.r7}</td><td class="n" data-l="總回報">${t.rt}</td><td class="n" data-l="基地等級">${Math.floor(t.xp/100)+1}</td><td class="n" data-l="守住關卡">${t.cl}</td><td data-l="最後活動">${esc(ago(t.last))}</td></tr>`).join('')||'<tr><td colspan="9" class="small">還沒有隊伍</td></tr>'}</tbody></table></div>
-  <h2>使用者</h2><div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>使用者</th><th>隊伍</th><th class="n">總回報</th><th class="n">7日回報</th><th class="n">有效率</th><th class="n">活動報名/出席</th><th>最後活動</th></tr></thead><tbody>
-  ${U2.sort((a,b)=>(b.last||0)-(a.last||0)).map(u=>`<tr><td data-l="使用者"><b>${esc(name(u.id))}</b></td><td data-l="隊伍">${esc(u.team)}</td><td class="n" data-l="總回報">${u.rep}</td><td class="n" data-l="7日回報">${u.rep7}</td><td class="n" data-l="有效率">${u.rep?Math.round(u.val/u.rep*100)+'%':'—'}</td><td class="n" data-l="報名/出席">${u.sign||0}/${u.att||0}</td><td data-l="最後活動">${esc(ago(u.last))}</td></tr>`).join('')||'<tr><td colspan="7" class="small">還沒有使用者</td></tr>'}</tbody></table></div>
-  <p class="small">回報數以每隊最近 300 筆計算。</p>`;
+  <h2>隊伍</h2><div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>隊伍</th><th>代碼</th><th class="n">隊員</th><th class="n">7日活躍</th><th class="n">7日回報</th><th class="n">總回報</th><th class="n">基地等級</th><th class="n">守住關卡</th><th>最後活動</th><th></th></tr></thead><tbody>
+  ${teams.map(t=>`<tr><td data-l="隊伍"><b>${esc(t.g.info.teamName||'（未命名）')}</b></td><td data-l="代碼">${esc(t.g.code)}</td><td class="n" data-l="隊員">${t.mem}</td><td class="n" data-l="7日活躍">${t.a7}</td><td class="n" data-l="7日回報">${t.r7}</td><td class="n" data-l="總回報">${t.rt}</td><td class="n" data-l="基地等級">${Math.floor(t.xp/100)+1}</td><td class="n" data-l="守住關卡">${t.cl}</td><td data-l="最後活動">${esc(ago(t.last))}</td><td data-l=""><button class="btn sm ghost bad" data-act="delTeam" data-code="${esc(t.g.code)}">刪除隊伍</button></td></tr>`).join('')||'<tr><td colspan="10" class="small">還沒有隊伍</td></tr>'}</tbody></table></div>
+  <h2>使用者</h2><div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>使用者</th><th>隊伍</th><th class="n">總回報</th><th class="n">7日回報</th><th class="n">有效率</th><th class="n">活動報名/出席</th><th>最後活動</th><th></th></tr></thead><tbody>
+  ${U2.sort((a,b)=>(b.last||0)-(a.last||0)).map(u=>`<tr><td data-l="使用者"><b>${esc(name(u.id))}</b></td><td data-l="隊伍">${esc(u.team)}</td><td class="n" data-l="總回報">${u.rep}</td><td class="n" data-l="7日回報">${u.rep7}</td><td class="n" data-l="有效率">${u.rep?Math.round(u.val/u.rep*100)+'%':'—'}</td><td class="n" data-l="報名/出席">${u.sign||0}/${u.att||0}</td><td data-l="最後活動">${esc(ago(u.last))}</td><td data-l="">${u.id===S.uid?'<span class="small">（你）</span>':`<button class="btn sm ghost bad" data-act="delUser" data-uid="${esc(u.id)}" data-code="${esc(u.code||'')}">刪除使用者</button>`}</td></tr>`).join('')||'<tr><td colspan="8" class="small">還沒有使用者</td></tr>'}</tbody></table></div>
+  <p class="small">回報數以每隊最近 300 筆計算。刪除隊伍會一併刪除該隊的狗狗、回報照片與遊戲進度；刪除使用者會把他移出隊伍並清除報名紀錄（他過去的回報照片會保留，狗狗位置不受影響）。</p>`;
+}
+async function delDocs(refs){
+  for(let i=0;i<refs.length;i+=400){const b=F.writeBatch(F.db);refs.slice(i,i+400).forEach(x=>b.delete(x));await b.commit()}
+}
+async function delTeam(code){
+  if(F){
+    const refs=[];
+    for(const col of ['dogs','members','sightings','upgrades','clears'])(await F.getDocs(F.collection(F.db,'groups',code,col))).docs.forEach(d=>refs.push(d.ref));
+    (await F.getDocs(F.query(F.collection(F.db,'bonuses'),F.where('code','==',code)))).docs.forEach(d=>refs.push(d.ref));
+    await delDocs(refs);
+    for(const u of (S.A.users||[]).filter(u=>u.code===code))await F.updateDoc(F.doc(F.db,'users',u.id),{code:null}).catch(()=>{});
+    await F.deleteDoc(F.doc(F.db,'groups',code));
+  }else delete mem[code];
+}
+async function delUser(uid,code){
+  if(F){
+    if(code)await F.deleteDoc(F.doc(F.db,'groups',code,'members',uid));
+    await F.deleteDoc(F.doc(F.db,'users',uid));
+    await F.deleteDoc(F.doc(F.db,'signups',uid));
+  }else{if(code&&mem[code])delete mem[code].members[uid];delete mem.$g.signups[uid];gCb&&gCb()}
+}
+async function confirmDel(btn,label,fn){
+  if(btn.dataset.armed!=='1'){btn.dataset.armed='1';const t=btn.textContent;btn.textContent='再按一次確定刪除';btn.classList.add('co');setTimeout(()=>{if(btn.isConnected){btn.dataset.armed='';btn.textContent=t;btn.classList.remove('co')}},4000);return}
+  btn.disabled=true;btn.textContent='刪除中…';
+  if(await write(fn)){toast('已刪除'+label);loadAdmin()}else{btn.disabled=false;btn.textContent='刪除失敗'}
 }
 function renderAdminMissions(){
   const teamName=c=>{const g=S.A&&S.A.groups.find(x=>x.code===c);return g?(g.info.teamName||c):c};
@@ -635,6 +664,8 @@ document.addEventListener('click',async e=>{
   if(act==='copyUid'){try{await navigator.clipboard.writeText(S.uid);toast('已複製')}catch{toast(S.uid)}}
   if(act==='adminExit'){S.admin=false;S.view=null;render()}
   if(act==='aReload')loadAdmin();
+  if(act==='delTeam'){const g=S.A&&S.A.groups.find(x=>x.code===a.dataset.code);confirmDel(a,'隊伍「'+((g&&g.info.teamName)||a.dataset.code)+'」',()=>delTeam(a.dataset.code))}
+  if(act==='delUser')confirmDel(a,'使用者「'+name(a.dataset.uid)+'」',()=>delUser(a.dataset.uid,a.dataset.code||null));
   if(act==='mPublish')publishMission();
   if(act==='mToggle'){const m=S.missions.find(x=>x.id===a.dataset.id);if(m)write(()=>gstore.patch('missions',m.id,{closed:!m.closed}))}
   if(act==='checkin'){a.disabled=true;await checkin(a.dataset.id,a.dataset.uid)}

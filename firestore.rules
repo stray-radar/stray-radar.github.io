@@ -20,31 +20,32 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
       allow update: if isMember(code) || isAdmin();
-      allow delete: if false;
+      allow delete: if isAdmin();
 
       match /members/{uid} {
         allow read: if isMember(code) || isAdmin();
         allow write: if signedIn() && request.auth.uid == uid
                      && exists(/databases/$(database)/documents/groups/$(code));
+        allow delete: if isAdmin();
       }
       match /sightings/{id} {
         allow read: if isMember(code) || isAdmin();
         allow create: if isMember(code) && request.resource.data.uid == request.auth.uid;
         allow update: if (isMember(code) || isAdmin())
                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flags']);
-        allow delete: if false;
+        allow delete: if isAdmin();
       }
       match /{col}/{id} {
         allow read: if isMember(code) || isAdmin();
         allow create, update: if (isMember(code) || isAdmin()) && col in ['dogs', 'upgrades', 'clears'];
-        allow delete: if false;
+        allow delete: if isAdmin();
       }
     }
 
     // 任務與志工活動：大家可讀，只有管理員能發布
     // 每位玩家記住自己的隊伍（換裝置找回進度用）
     match /users/{uid} {
-      allow read, write: if signedIn() && request.auth.uid == uid;
+      allow read, write: if (signedIn() && request.auth.uid == uid) || isAdmin();
     }
 
     match /missions/{id} {
