@@ -26,9 +26,10 @@ const gstore={
   async attend(uid,mid){const t=now();if(F)return F.updateDoc(F.doc(F.db,'signups',uid),{['m.'+mid+'.attended']:true,['m.'+mid+'.checkedAt']:t});const o=mem.$g.signups[uid];o.m=deepMerge(o.m,{[mid]:{attended:true,checkedAt:t}});gCb&&gCb()}
 };
 const DEFAULT_CONTACTS=[
-  {name:'動物救援與通報',phone:'1959',desc:'受傷、受困、具攻擊性的犬貓 · 全國動保專線'},
-  {name:'人員緊急救護',phone:'119',desc:'嚴重傷勢、大量出血或無法自行就醫'},
-  {name:'警察',phone:'110',desc:'人身安全受威脅、需要警方協助'}
+  {name:'校安協助',phone:'05-2721114',desc:'校內追咬、受傷與現場協助 · 24 小時'},
+  {name:'大門警衛室',phone:'05-2721034',desc:'校內立即危險、警衛支援 · 24 小時'},
+  {name:'動物救援與通報',phone:'1959',desc:'受傷受困犬貓、攻擊性犬隻 · 嘉義縣 24 小時受理'},
+  {name:'人員緊急救護',phone:'119',desc:'嚴重傷勢、大量出血或無法自行就醫'}
 ];
 const contacts=()=>(S.contacts&&S.contacts.length?S.contacts:DEFAULT_CONTACTS);
 const telOf=p=>String(p||'').replace(/[^\d+#*]/g,'');
@@ -421,7 +422,8 @@ function renderBase(){
   <h2>守護犬卡片</h2>
   ${G.cards.length?G.cards.map((c,i)=>`<div class="card dog" style="cursor:default"><span class="av" style="background:${i<5?'var(--co)':'var(--off)'}">${esc((c.d.name||'?').slice(0,1))}</span><span class="t"><span class="n">${esc(c.d.name)}</span><span class="tag">Lv ${c.lv}</span>${c.intel?'<span class="tag">情報加成 +20%</span>':''}${i<5?'<span class="tag">出戰中</span>':''}<br><span class="small">攻擊 ${c.atk} · 戰力 ${c.power} · 被拍到 ${c.shots} 次</span></span><button class="btn sm ghost" data-act="up" data-id="${esc(c.d.id)}" ${G.cans>=3?'':'disabled'}>強化 3罐</button></div>`).join(''):'<div class="card small">還沒有守護犬。去拍照回報第一隻狗狗吧！</div>'}
   <p class="small">每次有效回報：+2 罐頭；幫斷線定位器的狗狗補位再 +2。定位器在線的狗狗有情報加成。每人每日前 10 次滿額獎勵。</p>
-  <h2>本週功臣</h2><div class="card">${top.length?top.map(([u,x],i)=>`<div class="feed"><span class="av" style="width:34px;height:34px;font-size:16px;background:${['var(--sun)','var(--sky)','var(--co)'][i]||'var(--off)'}">${i+1}</span><div style="flex:1">${esc(who(u))}</div><b>${x} 經驗</b></div>`).join(''):'<div class="small">還沒有人貢獻，去拍第一張吧！</div>'}</div>`;
+  <h2>本週功臣</h2><div class="card">${top.length?top.map(([u,x],i)=>`<div class="feed"><span class="av" style="width:34px;height:34px;font-size:16px;background:${['var(--sun)','var(--sky)','var(--co)'][i]||'var(--off)'}">${i+1}</span><div style="flex:1">${esc(who(u))}</div><b>${x} 經驗</b></div>`).join(''):'<div class="small">還沒有人貢獻，去拍第一張吧！</div>'}</div><div id="teamPart"></div>`;
+  renderTeam();
 }
 function stopBattle(){if(S.battle){cancelAnimationFrame(S.battle.raf);S.battle=null}}
 function startBattle(){
@@ -469,7 +471,7 @@ async function restoreGoogle(){
 }
 function renderTeam(){
   resolveNames(S.members.map(m=>m.id));
-  $('#v-team').innerHTML=`<div class="card" style="text-align:center"><h3 style="font-size:22px">${esc((S.group||{}).teamName||'我的隊伍')}</h3><div class="small" style="margin-top:6px">隊伍代碼</div><div class="code">${esc(S.code)}</div>
+  ($('#teamPart')||{}).innerHTML=`<h2>我的隊伍</h2><div class="card" style="text-align:center"><h3 style="font-size:22px">${esc((S.group||{}).teamName||'我的隊伍')}</h3><div class="small" style="margin-top:6px">隊伍代碼</div><div class="code">${esc(S.code)}</div>
   <button class="btn" data-act="copy">分享邀請給朋友</button>
   <p class="small" style="text-align:start">1. 把這個 App 的網址傳給朋友（按「分享邀請」最快）。<br>2. 朋友打開後選「加入朋友的隊伍」並輸入代碼，就會和你同一隊、一起守護基地。</p></div>
   ${S.mode==='demo'?'<div class="banner">目前是示範模式：資料只存在這個畫面，重新整理就會消失。照 README 設定 Firebase 後即可多人同步。</div>':''}
@@ -610,7 +612,7 @@ function authErrBox(e,act){
   const box=document.createElement('div');box.className='card';box.id='authErr';
   box.innerHTML=`<b class="bad">Google 登入失敗</b><div class="small" style="margin:6px 0">錯誤代碼：<code>${esc(c)}</code><br>${esc(hint||(e&&e.message)||'')}</div><button class="btn sm" data-act="redirLogin" data-next="${esc(act)}">改用跳轉方式登入</button>`;
   const old=$('#authErr');old&&old.remove();
-  (S.view==='start'?$('#v-start'):S.view==='team'?$('#v-team'):$('#app')).append(box);box.scrollIntoView({behavior:'smooth'});
+  (S.view==='start'?$('#v-start'):S.view==='base'?$('#v-base'):$('#app')).append(box);box.scrollIntoView({behavior:'smooth'});
 }
 async function googleSignIn(next){
   const cu=AUTH.currentUser;
@@ -646,7 +648,7 @@ function showAdminId(){
   const box=document.createElement('div');box.className='card';box.id='adminIdBox';
   box.innerHTML=`<b>還不是管理員</b><p class="small">請專案擁有者到 Firebase › Firestore › 新增集合 <code>admins</code>，文件 ID 填下面這串，再按重新整理：</p><div style="font:600 15px monospace;word-break:break-all;background:var(--bg);padding:10px;border-radius:10px">${esc(S.uid)}</div><button class="btn sm ghost" style="margin-top:8px" data-act="copyUid">複製 ID</button>`;
   const old=$('#adminIdBox');old&&old.remove();
-  (S.view==='start'?$('#v-start'):$('#v-team')).append(box);box.scrollIntoView({behavior:'smooth'});
+  (S.view==='start'?$('#v-start'):$('#v-base')).append(box);box.scrollIntoView({behavior:'smooth'});
 }
 
 /* ---------- shell ---------- */
@@ -659,7 +661,6 @@ function render(){
   if(v==='start'){$('#startPet').innerHTML=petSVG(0,2);$('#modeNote').textContent=S.mode==='loading'?'連線中…':S.mode==='live'?'已連線：隊伍資料會在所有隊員之間即時同步':(S.fbErr?'⚠️ Firebase 連線失敗（'+S.fbErr+'），目前是示範模式。請關掉其他浪浪雷達分頁後重新整理。':'示範模式：尚未設定 Firebase，資料只存在這個畫面');$('#modeNote').hidden=S.mode==='live'}
   if(v==='map')renderMap();
   if(v==='base')renderBase();
-  if(v==='team')renderTeam();
   if(v==='sos')renderSosView();
   document.querySelector('.sosbtn').hidden=!!S.code&&!S.admin;
   if(v==='admin')renderAdmin();

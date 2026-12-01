@@ -77,13 +77,13 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 .sheetx{position:absolute;right:14px;top:14px;width:44px;height:44px;border-radius:50%;border:0;background:var(--card);color:var(--ink);font-size:18px;cursor:pointer}
 .sosgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(max-width:360px){.sosgrid{grid-template-columns:minmax(0,1fr)}}
 .sos{background:var(--bg);border:1px solid light-dark(#f1cfc8,#4a3030);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
-.sos b{font-size:16px}.sos .ph{font:700 26px Huninn,sans-serif;color:#b23a2a;white-space:nowrap;letter-spacing:.02em}
+.sos b{font-size:16px}.sos .ph{font:700 clamp(19px,5.6vw,26px) Huninn,sans-serif;color:#b23a2a;white-space:nowrap;letter-spacing:.02em}
 .sos a{margin-top:auto;font-weight:700;color:#b23a2a;text-decoration:none;min-height:40px;display:flex;align-items:center}
 .aid{margin-top:14px;background:var(--bg);border-radius:14px;padding:10px 14px}.aid summary{font-weight:700;cursor:pointer;min-height:36px;display:flex;align-items:center}.aid li{margin:6px 0}
 .sosrow{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:6px;margin:8px 0}.sosrow input{min-height:42px}.sosrow .d{grid-column:1/3}
 .adminchip{border:0;cursor:pointer;background:var(--ink);color:var(--bg);font-weight:700}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
-.tabs div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%;max-width:560px}
+.tabs div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:560px}
 .tabs button{font:500 13px "Noto Sans TC",sans-serif;color:var(--mut);background:none;border:0;padding:8px 0 10px;display:grid;justify-items:center;gap:2px;cursor:pointer;min-height:58px}
 .tabs button svg{width:26px;height:26px}
 .tabs button.on{color:var(--ink)}.tabs button.on svg{color:var(--co)}
@@ -246,7 +246,6 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
   <button data-tab="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-5"/></svg>雷達</button>
   <button data-tab="base"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V9l8-5 8 5v11z"/><path d="M9 20v-6h6v6"/></svg>基地</button>
   <button data-tab="report" class="cam"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg></span><span style="color:var(--mut)">回報</span></button>
-  <button data-tab="team"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="3.5"/><circle cx="17" cy="10" r="2.5"/><path d="M3 20c0-3.5 3-6 6-6s6 2.5 6 6M15 15c3 0 6 2 6 5"/></svg>隊伍</button>
   <button data-tab="sos" class="sostab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg>緊急</button>
 </div></nav>
 </div>
