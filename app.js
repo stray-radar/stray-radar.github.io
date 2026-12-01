@@ -145,8 +145,8 @@ function trackerNow(d){
 function dogPos(d,sg=S.sightings){
   const tr=trackerNow(d);
   if(tr&&tr.online)return {lat:tr.lat,lng:tr.lng,t:tr.t,src:'tracker',tr};
-  const p=sg.find(s=>ok(s)&&s.dogId===d.id&&s.lat!=null);
-  if(p)return {lat:p.lat,lng:p.lng,t:p.t,src:'photo',tr};
+  const p=sg.filter(s=>ok(s)&&s.dogId===d.id&&s.lat!=null).sort((a,b)=>(b.shotAt||b.t)-(a.shotAt||a.t))[0];
+  if(p)return {lat:p.lat,lng:p.lng,t:p.shotAt||p.t,src:'photo',tr};
   if(d.lat!=null)return {lat:d.lat,lng:d.lng,t:(tr&&tr.lastPing)||d.createdAt,src:'reg',tr};
   return null;
 }
@@ -466,7 +466,7 @@ function locateMe(){
 $('#mKind').addEventListener('change',()=>{$('#mEvOnly').hidden=$('#mKind').value!=='event';$('#mPhOnly').hidden=$('#mKind').value==='event'});
 
 const gmap=(lat,lng)=>`https://www.google.com/maps?q=${(+lat).toFixed(6)},${(+lng).toFixed(6)}`;
-function srcText(p){if(!p)return '尚無位置';if(p.src==='tracker')return '定位器即時 · '+ago(p.t);if(p.src==='photo')return '照片回報 · '+ago(p.t);return '登記位置 · '+ago(p.t)}
+function srcText(p){if(!p)return '尚無位置';if(p.src==='tracker')return '定位器即時 · '+ago(p.t);if(p.src==='photo')return '照片回報 · '+(now()-p.t>24*H?'拍攝於 '+fmtShot(p.t)+'（'+ago(p.t)+'）':ago(p.t));return '登記位置 · '+ago(p.t)}
 function renderMap(){
   setTimeout(renderWalk,0);
   const dogs=S.dogs.slice().sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
@@ -585,7 +585,7 @@ function showDraft(){
   $('#pImg').src=d.thumb;
   const old=d.time&&now()-d.time>48*H;
   $('#pMeta').innerHTML=`<div class="${d.loc?'good':'bad'}">${d.loc?(d.loc.manual?'📍 已手動選擇地點':d.loc.src==='device'?'📍 手機定位'+(d.loc.acc?'（誤差約 '+d.loc.acc+' 公尺）':''):'📍 照片 GPS 標籤')+`<br><span class="small">${d.loc.lat.toFixed(5)}, ${d.loc.lng.toFixed(5)}</span>`:'照片沒有地點資訊，請按「使用我現在的位置」或在地圖上選擇'}</div>
-  <div class="${old?'bad':''}">拍攝時間：${d.time?esc(new Date(d.time).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))+(old?'（超過 48 小時）':''):'未知'}</div>
+  <div class="${old?'bad':''}">拍攝時間：${d.time?esc(new Date(d.time).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))+(old?'（較舊的照片，會依拍攝時間登記）':''):'未知'}</div>
   <div class="small">${AIM?'AI 會自動辨識特徵並幫你選是哪一隻':'請勾選確認照片中有狗狗；不實回報會被隊友檢舉'}</div>`;
   $('#pickBtn').textContent=d.loc?'改在地圖上選擇地點':'在地圖上選擇地點';$('#gpsBtn').hidden=!!(d.loc&&!d.loc.manual);$('#gpsBtn').textContent='使用我現在的位置';
   fillDogSel();renderAi();
@@ -645,9 +645,8 @@ async function submit(){
   let ai=null;
   if(d.aiP){btn.textContent='等待 AI 辨識…';ai=await d.aiP;if(ai&&!ai.looks)ai.looks=ai.features}
   let valid=true,reason='',dogId=$('#dogSel').value,newDog=false,bonus=false;
-  const dup=S.sightings.some(s=>s.hash===d.hash);
+  const dup=S.sightings.some(s=>s.hash===d.hash&&s.valid);
   if(dup){valid=false;reason='這張照片已經回報過了'}
-  else if(d.time&&now()-d.time>48*H){valid=false;reason='照片拍攝超過 48 小時，請回報現場新拍的照片'}
   else if(ai){if(!ai.isDog||(+ai.confidence||0)<.6){valid=false;reason=String(ai.reason||'AI 沒有在照片中看到狗狗')}}
   else if(!$('#confirm').checked){valid=false;reason='請勾選「我確認照片中有狗狗」';$('#confirmRow').hidden=false}
   if(!valid&&!dup&&!ai&&!$('#confirm').checked){btn.disabled=false;btn.textContent='送出回報';toast(reason);return}
@@ -664,7 +663,7 @@ async function submit(){
   let xp=valid?10+(d.loc.manual?0:5)+(bonus?10:0)+(newDog?5:0):0,bones=valid?2+(bonus?2:0):0;if(capped){xp=Math.round(xp/2);bones=0}
   const mis=valid&&!capped?activePhotoMission(dog||(newDog?{name:($('#newName').value||'').trim()}:null)):null;
   if(mis&&!S.sightings.some(s=>s.missionId===mis.id&&s.uid===S.uid)){xp+=+mis.xp||0;bones+=+mis.cans||0}else if(mis)mis.__dup=1;
-  const walkX=valid&&walkBoost();if(walkX){xp*=2;bones*=2}
+  const walkX=valid&&walkBoost()&&(!d.time||now()-d.time<2*H);if(walkX){xp*=2;bones*=2}
   if(!dup){
     const ok=await write(()=>store.put(S.code,'sightings',newId(),{t:now(),shotAt:d.time,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,locSrc:d.loc.manual?'manual':(d.loc.src||'exif'),dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,valid,reason,xp,bones,walkId:walkX?S.walk.id:null,missionId:mis&&!mis.__dup?mis.id:null,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):''}));
     if(!ok){btn.disabled=false;btn.textContent='送出回報';return}
@@ -674,11 +673,12 @@ async function submit(){
   if(walkX){S.walk.reports=(S.walk.reports||0)+1;addMat(S.walk,'bone');toast('散步回報獎勵：撿到 🦴 骨頭！',3000);saveWalk();renderWalk()}
   S.draft=null;$('#draft').hidden=true;$('#confirm').checked=false;$('#newName').value='';
 }
+const fmtShot=t=>new Date(t).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 function renderRecent(){
   const list=S.sightings.slice(0,12);
   if(!list.length){$('#recent').innerHTML='<div class="small">還沒有人回報。第一張照片就能完成第一個外勤任務。</div>';return}
   resolveNames(list.map(s=>s.uid));
-  $('#recent').innerHTML=list.map(s=>{const d=S.dogs.find(x=>x.id===s.dogId);return `<div class="feed">${s.thumb?`<img src="${esc(s.thumb)}" alt="">`:''}<div style="flex:1"><div><b>${esc(who(s.uid))}</b> 回報了${d?'「'+esc(d.name)+'」':'一隻狗狗'}</div><div class="small">${esc(ago(s.t))} · ${ok(s)?'<span class="good">+'+(+s.xp||0)+' 經驗</span>':s.valid?'<span class="bad">被隊友檢舉，不計分</span>':'<span class="bad">未通過'+(s.reason?'：'+esc(s.reason):'')+'</span>'}${s.manual?' · 手動選點':''}${s.verified?' · AI 已審核':''}</div></div>${ok(s)&&s.uid!==S.uid&&!(s.flags||[]).includes(S.uid)?`<button class="btn sm ghost" data-act="flag" data-id="${esc(s.id)}">檢舉</button>`:''}</div>`}).join('');
+  $('#recent').innerHTML=list.map(s=>{const d=S.dogs.find(x=>x.id===s.dogId);return `<div class="feed">${s.thumb?`<img src="${esc(s.thumb)}" alt="">`:''}<div style="flex:1"><div><b>${esc(who(s.uid))}</b> 回報了${d?'「'+esc(d.name)+'」':'一隻狗狗'}</div><div class="small">${s.shotAt?'拍攝 '+esc(fmtShot(s.shotAt))+' · ':''}上傳 ${esc(ago(s.t))} · ${ok(s)?'<span class="good">+'+(+s.xp||0)+' 經驗</span>':s.valid?'<span class="bad">被隊友檢舉，不計分</span>':'<span class="bad">未通過'+(s.reason?'：'+esc(s.reason):'')+'</span>'}${s.manual?' · 手動選點':''}${s.verified?' · AI 已審核':''}</div></div>${ok(s)&&s.uid!==S.uid&&!(s.flags||[]).includes(S.uid)?`<button class="btn sm ghost" data-act="flag" data-id="${esc(s.id)}">檢舉</button>`:''}</div>`}).join('');
 }
 
 /* ---------- names ---------- */
