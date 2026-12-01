@@ -598,18 +598,18 @@ async function delDocs(refs){
   }
   if(fail)throw fail;
 }
-async function delTeam(code){
+async function delTeam(code,step=()=>{}){
   if(F){
-    const refs=[];
+    step('讀取資料…');const refs=[];
     for(const col of ['dogs','sightings','upgrades','clears']){
       try{(await F.getDocs(F.collection(F.db,'groups',code,col))).docs.forEach(d=>refs.push(d.ref))}catch(e){console.warn(col,e)}
     }
     try{(await F.getDocs(F.query(F.collection(F.db,'bonuses'),F.where('code','==',code)))).docs.forEach(d=>refs.push(d.ref))}catch(e){console.warn('bonuses',e)}
-    await delDocs(refs);
-    for(const u of (S.A.users||[]).filter(u=>u.code===code))await F.updateDoc(F.doc(F.db,'users',u.id),{code:null}).catch(()=>{});
+    step('刪除 '+refs.length+' 筆資料…');await delDocs(refs);
+    step('更新隊員…');for(const u of (S.A.users||[]).filter(u=>u.code===code))await F.updateDoc(F.doc(F.db,'users',u.id),{code:null}).catch(()=>{});
     const mem=[];try{(await F.getDocs(F.collection(F.db,'groups',code,'members'))).docs.forEach(d=>mem.push(d.ref))}catch(e){console.warn('members',e)}
     await delDocs(mem);
-    await F.deleteDoc(F.doc(F.db,'groups',code));
+    step('刪除隊伍…');await F.deleteDoc(F.doc(F.db,'groups',code));
   }else delete mem[code];
 }
 async function delUser(uid,code){
@@ -620,9 +620,11 @@ async function delUser(uid,code){
   }else{if(code&&mem[code])delete mem[code].members[uid];delete mem.$g.signups[uid];gCb&&gCb()}
 }
 async function confirmDel(btn,label,fn){
-  if(btn.dataset.armed!=='1'){btn.dataset.armed='1';const t=btn.textContent;btn.textContent='再按一次確定刪除';btn.classList.add('co');setTimeout(()=>{if(btn.isConnected){btn.dataset.armed='';btn.textContent=t;btn.classList.remove('co')}},4000);return}
-  btn.disabled=true;btn.textContent='刪除中…';
-  try{await fn();toast('已刪除'+label);loadAdmin()}catch(e){console.error(e);btn.disabled=false;btn.textContent='刪除失敗';toast('刪除失敗：'+((e&&(e.code||e.message))||'未知錯誤'),8000)}
+  if(!window.confirm('確定要刪除'+label+'嗎？\n刪除後無法復原。'))return;
+  btn.disabled=true;btn.textContent='刪除中…';toast('正在刪除'+label+'…',20000);
+  const timer=setTimeout(()=>toast('刪除花比較久，請確認網路連線…',20000),15000);
+  try{await fn(m=>{btn.textContent=m});clearTimeout(timer);toast('✅ 已刪除'+label);loadAdmin()}
+  catch(e){clearTimeout(timer);console.error(e);btn.disabled=false;btn.textContent='刪除失敗，再試一次';toast('刪除失敗：'+((e&&(e.code||e.message))||'未知錯誤'),10000)}
 }
 function renderAdminMissions(){
   const teamName=c=>{const g=S.A&&S.A.groups.find(x=>x.code===c);return g?(g.info.teamName||c):c};
@@ -756,7 +758,7 @@ document.addEventListener('click',async e=>{
     const ok2=F?await write(()=>F.setDoc(F.doc(F.db,'config','contacts'),{items,updatedAt:now(),by:S.uid})):(S.contacts=items,true);
     if(ok2){S.sosDraft=null;toast('已儲存緊急電話名單');renderSosEdit()}
   }
-  if(act==='delTeam'){const g=S.A&&S.A.groups.find(x=>x.code===a.dataset.code);confirmDel(a,'隊伍「'+((g&&g.info.teamName)||a.dataset.code)+'」',()=>delTeam(a.dataset.code))}
+  if(act==='delTeam'){const g=S.A&&S.A.groups.find(x=>x.code===a.dataset.code);confirmDel(a,'隊伍「'+((g&&g.info.teamName)||a.dataset.code)+'」',st=>delTeam(a.dataset.code,st))}
   if(act==='delUser')confirmDel(a,'使用者「'+name(a.dataset.uid)+'」',()=>delUser(a.dataset.uid,a.dataset.code||null));
   if(act==='mPublish')publishMission();
   if(act==='mToggle'){const m=S.missions.find(x=>x.id===a.dataset.id);if(m)write(()=>gstore.patch('missions',m.id,{closed:!m.closed}))}
