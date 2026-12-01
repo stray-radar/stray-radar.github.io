@@ -8,7 +8,7 @@ const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
 const CENTER={lat:25.0330,lng:121.5355};
-const S={code:null,group:null,dogs:[],sightings:[],upgrades:[],clears:[],walks:[],members:[],tab:'map',sel:null,pick:false,draft:null,uid:'me',names:{},mode:'loading',aiImg:false,loaded:false,view:null,readonly:false,battle:null,missions:[],signups:[],bonuses:[],contacts:null,isAdmin:false,admin:false,aTab:'map',A:null,aSel:null};
+const S={code:null,group:null,dogs:[],sightings:[],upgrades:[],clears:[],walks:[],crafts:[],members:[],tab:'map',sel:null,pick:false,draft:null,uid:'me',names:{},mode:'loading',aiImg:false,loaded:false,view:null,readonly:false,battle:null,missions:[],signups:[],bonuses:[],contacts:null,isAdmin:false,admin:false,aTab:'map',A:null,aSel:null};
 let F=null,AIM=null,unsubs=[];
 const toast=(m,ms=2600)=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',ms)};
 const ls={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
@@ -68,7 +68,7 @@ function subBonuses(c){
 }
 const store={
   async getGroup(c){if(F){const s=await F.getDoc(G(c));return s.exists()?s.data():null}return mem[c]?mem[c].info:null},
-  async createGroup(c,info){if(F)return F.setDoc(G(c),info);mem[c]={info,dogs:{},sightings:{},upgrades:{},clears:{},walks:{},members:{}};memEmit(c)},
+  async createGroup(c,info){if(F)return F.setDoc(G(c),info);mem[c]={info,dogs:{},sightings:{},upgrades:{},clears:{},walks:{},crafts:{},members:{}};memEmit(c)},
   async put(c,col,id,data){if(F)return F.setDoc(F.doc(F.db,'groups',c,col,id),data);mem[c][col][id]=data;memEmit(c)},
   async patch(c,col,id,data){if(F)return F.updateDoc(F.doc(F.db,'groups',c,col,id),data);Object.assign(mem[c][col][id],data);memEmit(c)},
   async flag(c,id){if(F)return F.updateDoc(F.doc(F.db,'groups',c,'sightings',id),{flags:F.arrayUnion(S.uid)});const s=mem[c].sightings[id];s.flags=[...new Set([...(s.flags||[]),S.uid])];memEmit(c)}
@@ -84,10 +84,10 @@ function subscribe(c){
     const err=e=>{got();console.error(e);toast('讀取中斷：'+(e.code||'錯誤'))};
     const mp=q=>q.docs.map(d=>({...d.data(),id:d.id}));
     unsubs.push(F.onSnapshot(G(c),s=>{if(!s.metadata.fromCache)got();S.group=s.exists()?s.data():null;render()},err));
-    for(const col of ['dogs','members','upgrades','clears','walks'])unsubs.push(F.onSnapshot(F.collection(F.db,'groups',c,col),q=>{S[col]=mp(q);render();fillDogSel()},err));
+    for(const col of ['dogs','members','upgrades','clears','walks','crafts'])unsubs.push(F.onSnapshot(F.collection(F.db,'groups',c,col),q=>{S[col]=mp(q);render();fillDogSel()},err));
     unsubs.push(F.onSnapshot(F.query(F.collection(F.db,'groups',c,'sightings'),F.orderBy('t','desc'),F.limit(300)),q=>{S.sightings=mp(q);render();renderRecent()},err));
   }else{
-    memCb=()=>{const g=mem[c];S.group=g.info;for(const col of ['dogs','members','upgrades','clears','walks'])S[col]=Object.entries(g[col]).map(([id,v])=>({...v,id}));S.sightings=Object.entries(g.sightings).map(([id,v])=>({...v,id})).sort((a,b)=>b.t-a.t);render();fillDogSel();renderRecent()};
+    memCb=()=>{const g=mem[c];S.group=g.info;for(const col of ['dogs','members','upgrades','clears','walks','crafts'])S[col]=Object.entries(g[col]).map(([id,v])=>({...v,id}));S.sightings=Object.entries(g.sightings).map(([id,v])=>({...v,id})).sort((a,b)=>b.t-a.t);render();fillDogSel();renderRecent()};
     got();memCb();
   }
 }
@@ -156,7 +156,7 @@ function cardOf(d){
 }
 function gameState(){
   const g=S.group||{},valid=S.sightings.filter(ok);
-  const bx=S.bonuses.reduce((a,b)=>a+(+b.xp||0),0)+S.walks.reduce((a,w)=>a+(+w.xp||0),0),bc=S.bonuses.reduce((a,b)=>a+(+b.cans||0),0)+S.walks.reduce((a,w)=>a+(+w.cans||0),0);
+  const bx=S.bonuses.reduce((a,b)=>a+(+b.xp||0),0)+S.walks.reduce((a,w)=>a+(+w.xp||0),0)+S.crafts.reduce((a,c)=>a+(+c.xp||0),0),bc=S.bonuses.reduce((a,b)=>a+(+b.cans||0),0)+S.walks.reduce((a,w)=>a+(+w.cans||0),0);
   const xp=valid.reduce((a,s)=>a+(+s.xp||0),0)+bx,earned=valid.reduce((a,s)=>a+(+s.bones||0),0)+bc;
   const cans=Math.max(0,earned-S.upgrades.length*3);
   const cards=S.dogs.map(cardOf).sort((a,b)=>b.power-a.power);
@@ -166,6 +166,24 @@ function gameState(){
 const stageInfo=n=>({n,count:5+2*n,hp:Math.round(55*1.28**(n-1)),speed:26+n*2.5,rec:Math.round(160*1.3**(n-1))});
 /* ---------- 散步模式 ---------- */
 const WALK_MIN=100; // 走滿 100 公尺後回報才加倍
+const IDLE_MS=15*6e4; // 停下不動 15 分鐘自動結束
+const MATS={wood:['🪵','木頭'],stone:['🪨','石頭'],seed:['🌱','花種子'],yarn:['🧶','毛線球'],bone:['🦴','骨頭'],star:['⭐','星星碎片']};
+const RECIPES=[
+  {id:'cookie',icon:'🍪',name:'狗狗餅乾',cost:{seed:2,bone:1},xp:15},
+  {id:'toy',icon:'🧸',name:'毛線玩具',cost:{yarn:2,wood:1},xp:20},
+  {id:'bed',icon:'🛏️',name:'舒服小窩',cost:{wood:3,stone:2},xp:30},
+  {id:'collar',icon:'💫',name:'星星項圈',cost:{star:1,yarn:1,stone:1},xp:50}
+];
+function rollMat(){const r=Math.random();return r<.03?'star':r<.13?'bone':['wood','stone','seed','yarn'][Math.floor(Math.random()*4)]}
+function addMat(w,k,n=1){w.mats=w.mats||{};w.mats[k]=(w.mats[k]||0)+n}
+function inventory(){
+  const inv={};for(const k in MATS)inv[k]=0;
+  for(const w of S.walks)for(const k in (w.mats||{}))if(k in inv)inv[k]+=+w.mats[k]||0;
+  for(const c of S.crafts)for(const k in (c.cost||{}))if(k in inv)inv[k]-=+c.cost[k]||0;
+  for(const k in inv)inv[k]=Math.max(0,inv[k]);
+  return inv;
+}
+const matStr=o=>Object.entries(o||{}).filter(([k,n])=>n>0&&MATS[k]).map(([k,n])=>MATS[k][0]+'×'+n).join(' ');
 const hav=(a,b)=>{const R=6371000,t=Math.PI/180,dl=(b.lat-a.lat)*t,dg=(b.lng-a.lng)*t,x=Math.sin(dl/2)**2+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
 let walkWatch=null,wakeLock=null,walkTick=null;
 const walkBoost=()=>!!(S.walk&&S.walk.dist>=WALK_MIN);
@@ -182,10 +200,13 @@ function startWalk(resume){
     if(acc>60)return; // 訊號太差的點不記
     const last=w.pts[w.pts.length-1];
     if(last){const d=hav(last,pt);if(d<8)return;if(d/Math.max(1,(pt.t-last.t)/1000)>8)return; /* 超過時速約 29 公里視為搭車，不算 */ w.dist+=d}
-    w.pts.push(pt);if(w.pts.length>2000)w.pts.splice(1,1);
+    w.pts.push(pt);if(w.pts.length>2000)w.pts.splice(1,1);w.lastMove=pt.t;
+    // 每走 150 公尺撿到一個素材
+    while(w.dist>=(w.nextMat||150)){const k=rollMat();addMat(w,k);w.nextMat=(w.nextMat||150)+150;toast('撿到 '+MATS[k][0]+' '+MATS[k][1]+'！',2500)}
     saveWalk();renderWalk();
   },e=>{if(e.code===1){stopWalk(true);locHelp(e)}},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
-  clearInterval(walkTick);walkTick=setInterval(renderWalk,1000);
+  if(!S.walk.lastMove)S.walk.lastMove=now();
+  clearInterval(walkTick);walkTick=setInterval(()=>{if(S.walk&&now()-(S.walk.lastMove||S.walk.start)>IDLE_MS){toast('停下超過 15 分鐘，已自動結束散步',6000);stopWalk();return}renderWalk()},1000);
   if(!resume)toast('🚶 開始散步！走滿 100 公尺後，回報獎勵 ×2',4000);
   renderWalk();
 }
@@ -199,15 +220,15 @@ async function stopWalk(silent){
   if(w.dist<WALK_MIN){toast('散步結束（距離太短，沒有獎勵）');return}
   const xp=Math.min(50,Math.floor(w.dist/100)*2),cans=Math.min(5,Math.floor(w.dist/500));
   const step=Math.max(1,Math.ceil(w.pts.length/300)),path=w.pts.filter((p,i)=>i%step===0||i===w.pts.length-1).map(p=>[+p.lat.toFixed(5),+p.lng.toFixed(5)]);
-  const ok=w.code&&await write(()=>store.put(w.code,'walks',w.id,{uid:S.uid,start:w.start,end:now(),dist:Math.round(w.dist),reports:w.reports||0,xp,cans,path:path.map(([a,b])=>({a,b}))}));
-  if(ok)toast(`🎉 散步完成：${km.toFixed(2)} 公里、${mins} 分鐘，回報 ${w.reports||0} 次。基地 +${xp} 經驗 +${cans} 罐頭`,7000);
+  const ok=w.code&&await write(()=>store.put(w.code,'walks',w.id,{uid:S.uid,start:w.start,end:now(),dist:Math.round(w.dist),reports:w.reports||0,xp,cans,mats:w.mats||{},path:path.map(([a,b])=>({a,b}))}));
+  if(ok)toast(`🎉 散步完成：${km.toFixed(2)} 公里、${mins} 分鐘，回報 ${w.reports||0} 次。基地 +${xp} 經驗 +${cans} 罐頭${w.mats?'，素材 '+matStr(w.mats):''}`,8000);
 }
 const fmtDur=ms=>{const s2=Math.floor(ms/1000),h=Math.floor(s2/3600),m=Math.floor(s2%3600/60),sec=s2%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(sec).padStart(2,'0')};
 function renderWalk(){
   const w=S.walk,box=$('#walkCard'),chip=$('#walkChip');
   if(chip){chip.hidden=!w;if(w)chip.innerHTML=`🚶 ${(w.dist/1000).toFixed(2)} km${walkBoost()?' <b>×2</b>':''}`}
-  if(box)box.innerHTML=!w?`<button class="btn walkbtn" data-act="walkStart">🚶 開始散步</button><span class="small">散步途中拍照回報，獎勵 ×2，走越遠基地獎勵越多</span>`
-    :`<div class="walkon"><div><b>散步中</b> · ${fmtDur(now()-w.start)} · ${(w.dist/1000).toFixed(2)} 公里 · 回報 ${w.reports||0} 次<div class="small">${walkBoost()?'✨ 現在回報獎勵 ×2':'再走 '+Math.max(0,Math.ceil(WALK_MIN-w.dist))+' 公尺，回報獎勵就會 ×2'}　請保持畫面開啟</div></div><button class="btn sm" data-act="walkStop">結束</button></div>`;
+  if(box)box.innerHTML=!w?`<button class="btn walkbtn" data-act="walkStart">🚶 開始散步</button><span class="small">散步途中拍照回報獎勵 ×2，每走 150 公尺撿一個素材</span>`
+    :`<div class="walkon"><div><b>散步中</b> · ${fmtDur(now()-w.start)} · ${(w.dist/1000).toFixed(2)} 公里 · 回報 ${w.reports||0} 次<div class="small">${walkBoost()?'✨ 現在回報獎勵 ×2':'再走 '+Math.max(0,Math.ceil(WALK_MIN-w.dist))+' 公尺，回報獎勵就會 ×2'}　請保持畫面開啟</div>${w.mats?`<div class="small">撿到：${matStr(w.mats)}</div>`:''}</div><button class="btn sm" data-act="walkStop">結束</button></div>`;
   const o=MAPS.map;
   if(o){
     if(o.walkLine){o.walkLine.remove();o.walkLine=null}
@@ -538,7 +559,7 @@ async function submit(){
   }
   btn.disabled=false;btn.textContent='送出回報';
   $('#result').innerHTML=valid?`<div class="result y"><div class="reward">任務完成 +${xp} 經驗 · +${bones} 罐頭${walkX?' <span class="x2">散步 ×2</span>':''}</div><div>${mis&&!mis.__dup?'<b>任務「'+esc(mis.title)+'」完成！</b> ':''}${dog?'守護犬「'+esc(dog.name)+'」卡片升級！':''}${capped?'今日已達 10 次滿額獎勵，之後獎勵減半。':''}回報成功${dog?'，已更新「'+esc(dog.name)+'」的位置':newDog?'，已登記新狗狗':''}。${bonus?'<b>定位器斷線中，你的照片幫牠補上了位置！</b>':''}${ai&&ai.looks?'<br><span class="small" style="color:#444">AI：'+esc(ai.looks)+'</span>':''}${!ai?'<br><span class="small" style="color:#444">未經 AI 審核</span>':''}</div></div>`:`<div class="result n"><div class="reward">沒有通過</div><div>${esc(reason)}</div></div>`;
-  if(walkX){S.walk.reports=(S.walk.reports||0)+1;saveWalk();renderWalk()}
+  if(walkX){S.walk.reports=(S.walk.reports||0)+1;addMat(S.walk,'bone');toast('散步回報獎勵：撿到 🦴 骨頭！',3000);saveWalk();renderWalk()}
   S.draft=null;$('#draft').hidden=true;$('#confirm').checked=false;$('#newName').value='';
 }
 function renderRecent(){
@@ -563,6 +584,9 @@ function renderBase(){
    <div class="bar"><i style="width:${G.into}%;background:var(--sun)"></i></div><div class="small">經驗 ${G.into}/100</div></div></div>
   <div class="stats"><div class="stat"><b>${G.power}</b><span class="small">出戰戰力</span></div><div class="stat"><b>${G.cans}</b><span class="small">罐頭</span></div><div class="stat"><b>${G.cleared}</b><span class="small">已守住關卡</span></div></div>
   ${(()=>{const ws=myWalkStats();return `<div class="card small">🚶 你這週散步 ${ws.n} 次、共 ${ws.km.toFixed(2)} 公里。到「雷達」頁按「開始散步」，途中回報獎勵 ×2。</div>`})()}
+  ${(()=>{const inv=inventory();return `<h2>素材背包 <span class="small">（全隊共用）</span></h2><div class="card"><div class="mats">${Object.entries(MATS).map(([k,[ic,nm]])=>`<span class="mat"><b>${ic} ${inv[k]}</b><span class="small">${nm}</span></span>`).join('')}</div>
+    <div class="small" style="margin:8px 0">散步每 150 公尺撿一個素材；散步中回報再送 🦴。做成點心和玩具送給吉祥物，基地就會成長。</div>
+    ${RECIPES.map(rc=>{const can=Object.entries(rc.cost).every(([k,n])=>inv[k]>=n);return `<div class="feed"><span style="font-size:26px">${rc.icon}</span><div style="flex:1"><b>${rc.name}</b><div class="small">${matStr(rc.cost)} → 吉祥物 +${rc.xp} 經驗</div></div><button class="btn sm ${can?'co':'ghost'}" data-act="craft" data-id="${rc.id}" ${can?'':'disabled'}>製作</button></div>`}).join('')}</div>`})()}
   ${missionBoard()}
   <div class="card"><div class="row"><div><h3 style="font-size:21px">防衛戰 第 ${next.n} 關</h3><div class="small">寒夜怪 ${next.count} 隻 · 建議戰力 ${next.rec}</div></div>
    <button class="btn co" data-act="battle" ${G.cards.length?'':'disabled'}>出擊</button></div>
@@ -862,6 +886,7 @@ document.addEventListener('click',async e=>{
   if(act==='aReload')loadAdmin();
   if(act==='locate')locateMe();
   if(act==='walkStart')startWalk();
+  if(act==='craft'){const rc=RECIPES.find(x=>x.id===a.dataset.id),inv=inventory();if(rc&&Object.entries(rc.cost).every(([k,n])=>inv[k]>=n)){a.disabled=true;if(await write(()=>store.put(S.code,'crafts',newId(),{uid:S.uid,t:now(),recipe:rc.id,cost:rc.cost,xp:rc.xp})))toast(rc.icon+' 做好了'+rc.name+'！吉祥物很開心，+'+rc.xp+' 經驗')}}
   if(act==='walkStop')stopWalk();
   if(act==='locHelpClose'){const m=$('#locHelp');m&&m.remove()}
   if(act==='fitAll')fitAll($('#map'),points());
