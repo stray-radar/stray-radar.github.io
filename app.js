@@ -322,16 +322,20 @@ function autoLocate(dr,btn){
 }
 const onFile=async e=>{
   const f=e.target.files[0];if(!f)return;$('#result').innerHTML='';
+  if(f.type&&!/^image\//.test(f.type)){toast('這不是照片檔，請選 JPG 照片');e.target.value='';return}
   try{
     const buf=await f.arrayBuffer(),ex=readExif(buf)||{},img=await loadImg(f);
-    S.draft={hash:hashBuf(buf),thumb:shrink(img,180,.58),small:await shrink(img,640,.78,true),time:ex.time||null,loc:ex.lat!=null?{lat:ex.lat,lng:ex.lng,manual:false}:null,exif:ex.lat!=null};
+    S.draft={hash:hashBuf(buf),thumb:shrink(img,180,.58),small:await shrink(img,640,.78,true),time:ex.time||null,loc:ex.lat!=null?{lat:ex.lat,lng:ex.lng,manual:false,src:'exif'}:null,exif:ex.lat!=null,from:e.target.id};
     showDraft();
-    // 照片沒有地點時：自動改用手機目前定位
-    if(!S.draft.loc)autoLocate(S.draft);
+    // 照片沒有定位標籤時：自動改用手機目前定位
+    if(!S.draft.loc){
+      toast(e.target.id==='file2'?'這張照片本身沒有定位標籤（可能相機沒開「位置標籤」），改用手機目前位置':'照片的定位標籤被手機移除了，改用手機目前位置。想用照片定位，請改用「從檔案選照片」',6000);
+      autoLocate(S.draft);
+    }else toast('✅ 已使用照片自帶的定位標籤');
   }catch(err){toast('讀不了這張照片，請改用 JPEG（iPhone：設定 › 相機 › 格式 › 最相容）',4500)}
   e.target.value='';
 };
-$('#file').addEventListener('change',onFile);$('#cam').addEventListener('change',onFile);
+$('#file').addEventListener('change',onFile);$('#cam').addEventListener('change',onFile);$('#file2').addEventListener('change',onFile);
 function fillDogSel(){
   const sel=$('#dogSel'),cur=sel.value;
   const opts=(AIM?[['__auto','讓 AI 判斷是哪一隻']]:[]).concat(S.dogs.map(d=>[d.id,d.name]),[['__new','新狗狗（第一次見到）'],['__none','不確定']]);
@@ -386,7 +390,7 @@ async function submit(){
   const mis=valid&&!capped?activePhotoMission(dog||(newDog?{name:($('#newName').value||'').trim()}:null)):null;
   if(mis&&!S.sightings.some(s=>s.missionId===mis.id&&s.uid===S.uid)){xp+=+mis.xp||0;bones+=+mis.cans||0}else if(mis)mis.__dup=1;
   if(!dup){
-    const ok=await write(()=>store.put(S.code,'sightings',newId(),{t:now(),shotAt:d.time,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,valid,reason,xp,bones,missionId:mis&&!mis.__dup?mis.id:null,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):''}));
+    const ok=await write(()=>store.put(S.code,'sightings',newId(),{t:now(),shotAt:d.time,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,locSrc:d.loc.manual?'manual':(d.loc.src||'exif'),dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,valid,reason,xp,bones,missionId:mis&&!mis.__dup?mis.id:null,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):''}));
     if(!ok){btn.disabled=false;btn.textContent='送出回報';return}
   }
   btn.disabled=false;btn.textContent='送出回報';

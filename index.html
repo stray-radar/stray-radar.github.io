@@ -191,7 +191,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
   <label class="drop"><input type="file" id="cam" accept="image/*" capture="environment"><div><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--co)" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg><div style="font-weight:700;margin-top:6px">現在拍照</div></div></label>
   <label class="drop"><input type="file" id="file" accept="image/*"><div><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--sky)" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-6-6-9 9"/></svg><div style="font-weight:700;margin-top:6px">從相簿選</div></div></label>
   </div>
-  <p class="small">現場拍照時，若照片沒有地點資訊，可按「使用我現在的位置」或在地圖上點選。</p>
+  <label class="drop" style="margin-top:10px;padding:14px"><input type="file" id="file2"><div><b>📍 從檔案選照片（保留照片定位）</b><div class="small">相簿選照片時，手機常會刪掉定位標籤。按這裡後選「檔案」或「我的檔案」→ DCIM → Camera，比較能保留照片拍攝地點。</div></div></label>
+  <p class="small" id="locTip">定位順序：照片自帶的定位標籤 → 手機目前位置 → 地圖手動點選。</p>
   <div id="draft" hidden>
     <div class="card prev"><img id="pImg" alt="回報照片預覽"><div class="meta" id="pMeta"></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" data-act="gps" id="gpsBtn">使用我現在的位置</button><button class="btn ghost sm" data-act="pick" id="pickBtn">在地圖上選擇地點</button></div>
@@ -269,6 +270,6 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="firebase-config.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="firebase-config.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body></html>
