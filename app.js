@@ -283,31 +283,63 @@ function renderMap(){
 }
 
 /* ---------- report ---------- */
+function parseTiff(v,t){
+  const le=v.getUint16(t)===0x4949,u16=p=>v.getUint16(p,le),u32=p=>v.getUint32(p,le);
+  const ifd=p=>{const r={},n=u16(p);for(let i=0;i<n;i++){const e=p+2+i*12;r[u16(e)]={cnt:u32(e+4),at:e+8}}return r};
+  const rat=(p,i)=>{const a=t+u32(p)+i*8;const d=u32(a+4);return d?u32(a)/d:0};
+  const asc=e=>{const a=e.cnt>4?t+u32(e.at):e.at;let s='';for(let i=0;i<e.cnt-1;i++)s+=String.fromCharCode(v.getUint8(a+i));return s};
+  const d0=ifd(t+u32(t+4)),out={};
+  if(d0[0x8769]){const ex=ifd(t+u32(d0[0x8769].at));const dt=ex[0x9003]||ex[0x9004];if(dt){const m2=asc(dt).match(/(\d+):(\d+):(\d+) (\d+):(\d+):(\d+)/);if(m2)out.time=new Date(+m2[1],m2[2]-1,+m2[3],+m2[4],+m2[5],+m2[6]).getTime()}}
+  if(d0[0x8825]){const gp=ifd(t+u32(d0[0x8825].at));
+    if(gp[2]&&gp[4]){const dms=e=>rat(e.at,0)+rat(e.at,1)/60+rat(e.at,2)/3600;
+      let lat=dms(gp[2]),lng=dms(gp[4]);
+      if(gp[1]&&String.fromCharCode(v.getUint8(gp[1].at))==='S')lat=-lat;
+      if(gp[3]&&String.fromCharCode(v.getUint8(gp[3].at))==='W')lng=-lng;
+      if(lat||lng){out.lat=lat;out.lng=lng}}}
+  return out;
+}
+// HEIC / HEIF（iPhone 預設格式）：在 meta 盒子裡找 Exif 項目的位置
+function heicExifOffset(v){
+  const str=p=>String.fromCharCode(v.getUint8(p),v.getUint8(p+1),v.getUint8(p+2),v.getUint8(p+3));
+  const boxes=(start,end)=>{const r=[];let p=start;while(p+8<=end){let size=v.getUint32(p);const type=str(p+4);let hdr=8;if(size===1){size=Number(v.getBigUint64(p+8));hdr=16}else if(size===0)size=end-p;if(size<hdr)break;r.push({type,start:p,body:p+hdr,end:p+size});p+=size}return r};
+  const top=boxes(0,v.byteLength),meta=top.find(b=>b.type==='meta');if(!meta)return -1;
+  const inner=boxes(meta.body+4,meta.end);
+  const iinf=inner.find(b=>b.type==='iinf'),iloc=inner.find(b=>b.type==='iloc');if(!iinf||!iloc)return -1;
+  let p=iinf.body;const iv=v.getUint8(p);p+=4;const cnt=iv===0?v.getUint16(p):v.getUint32(p);p+=iv===0?2:4;
+  let exifId=-1;
+  for(const e of boxes(p,iinf.end).slice(0,cnt)){if(e.type!=='infe')continue;const ev=v.getUint8(e.body);let q=e.body+4;if(ev<2)continue;const id=ev===2?v.getUint16(q):v.getUint32(q);q+=ev===2?2:4;q+=2;if(str(q)==='Exif'){exifId=id;break}}
+  if(exifId<0)return -1;
+  p=iloc.body;const lv=v.getUint8(p);p+=4;
+  const b1=v.getUint8(p),b2=v.getUint8(p+1);p+=2;
+  const offS=b1>>4,lenS=b1&15,baseS=b2>>4,idxS=lv>0?b2&15:0;
+  const rd=n=>{let x=0;for(let i=0;i<n;i++)x=x*256+v.getUint8(p+i);p+=n;return x};
+  const items=lv<2?rd(2):rd(4);
+  for(let i=0;i<items;i++){
+    const id=lv<2?rd(2):rd(4);if(lv>0)rd(2);rd(2);const base=rd(baseS);const ext=rd(2);let first=-1;
+    for(let j=0;j<ext;j++){if(lv>0&&idxS)rd(idxS);const off=rd(offS);rd(lenS);if(first<0)first=base+off}
+    if(id===exifId)return first;
+  }
+  return -1;
+}
 function readExif(buf){
   try{
-    const v=new DataView(buf);if(v.getUint16(0)!==0xFFD8)return null;
-    let o=2;
-    while(o<v.byteLength-10){
-      const m=v.getUint16(o);if((m&0xFF00)!==0xFF00)return null;
-      const len=v.getUint16(o+2);
-      if(m===0xFFE1&&v.getUint32(o+4)===0x45786966){
-        const t=o+10,le=v.getUint16(t)===0x4949,u16=p=>v.getUint16(p,le),u32=p=>v.getUint32(p,le);
-        const ifd=p=>{const r={},n=u16(p);for(let i=0;i<n;i++){const e=p+2+i*12;r[u16(e)]={cnt:u32(e+4),at:e+8}}return r};
-        const rat=(p,i)=>{const a=t+u32(p)+i*8;const d=u32(a+4);return d?u32(a)/d:0};
-        const asc=(e)=>{const a=e.cnt>4?t+u32(e.at):e.at;let s='';for(let i=0;i<e.cnt-1;i++)s+=String.fromCharCode(v.getUint8(a+i));return s};
-        const d0=ifd(t+u32(t+4)),out={};
-        if(d0[0x8769]){const ex=ifd(t+u32(d0[0x8769].at));const dt=ex[0x9003]||ex[0x9004];if(dt){const m2=asc(dt).match(/(\d+):(\d+):(\d+) (\d+):(\d+):(\d+)/);if(m2)out.time=new Date(+m2[1],m2[2]-1,+m2[3],+m2[4],+m2[5],+m2[6]).getTime()}}
-        if(d0[0x8825]){const gp=ifd(t+u32(d0[0x8825].at));
-          if(gp[2]&&gp[4]){const dms=e=>rat(e.at,0)+rat(e.at,1)/60+rat(e.at,2)/3600;
-            let lat=dms(gp[2]),lng=dms(gp[4]);
-            if(gp[1]&&String.fromCharCode(v.getUint8(gp[1].at))==='S')lat=-lat;
-            if(gp[3]&&String.fromCharCode(v.getUint8(gp[3].at))==='W')lng=-lng;
-            if(lat||lng){out.lat=lat;out.lng=lng}}}
-        return out;
+    const v=new DataView(buf);
+    if(v.getUint16(0)===0xFFD8){
+      let o=2;
+      while(o<v.byteLength-10){
+        const m=v.getUint16(o);if((m&0xFF00)!==0xFF00)return null;
+        const len=v.getUint16(o+2);
+        if(m===0xFFE1&&v.getUint32(o+4)===0x45786966)return parseTiff(v,o+10);
+        o+=2+len;
       }
-      o+=2+len;
+      return null;
     }
-  }catch(e){}
+    if(v.getUint32(4)===0x66747970){ // 'ftyp' → HEIC/HEIF
+      const at=heicExifOffset(v);if(at<0)return null;
+      const t=at+4+v.getUint32(at);
+      return parseTiff(v,t);
+    }
+  }catch(e){console.warn(e)}
   return null;
 }
 const hashBuf=buf=>{const b=new Uint8Array(buf);let h=2166136261;const n=Math.min(b.length,262144);for(let i=0;i<n;i++){h^=b[i];h=Math.imul(h,16777619)}return (h>>>0).toString(36)+'-'+b.length};
@@ -329,13 +361,13 @@ const onFile=async e=>{
     showDraft();
     // 照片沒有定位標籤時：自動改用手機目前定位
     if(!S.draft.loc){
-      toast(e.target.id==='file2'?'這張照片本身沒有定位標籤（可能相機沒開「位置標籤」），改用手機目前位置':'照片的定位標籤被手機移除了，改用手機目前位置。想用照片定位，請改用「從檔案選照片」',6000);
+      toast(isIOS?'這張照片沒有定位標籤（可能被移除，或相機沒開定位），先改用手機目前位置':'這張照片沒有定位標籤（可能相機沒開「位置標籤」，或從相簿選時被移除），先改用手機目前位置',6000);
       autoLocate(S.draft);
     }else toast('✅ 已使用照片自帶的定位標籤');
-  }catch(err){toast('讀不了這張照片，請改用 JPEG（iPhone：設定 › 相機 › 格式 › 最相容）',4500)}
+  }catch(err){toast(isIOS?'讀不了這張照片，請再選一次':'讀不了這張照片（HEIC 格式在 Android 上無法顯示），請改選 JPG 照片',5000)}
   e.target.value='';
 };
-$('#file').addEventListener('change',onFile);$('#cam').addEventListener('change',onFile);$('#file2').addEventListener('change',onFile);
+$('#file2').addEventListener('change',onFile);
 function fillDogSel(){
   const sel=$('#dogSel'),cur=sel.value;
   const opts=(AIM?[['__auto','讓 AI 判斷是哪一隻']]:[]).concat(S.dogs.map(d=>[d.id,d.name]),[['__new','新狗狗（第一次見到）'],['__none','不確定']]);
