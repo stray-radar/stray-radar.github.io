@@ -38,7 +38,7 @@ service cloud.firestore {
       }
       match /{col}/{id} {
         allow read: if isMember(code) || isAdmin();
-        allow create, update: if (isMember(code) || isAdmin()) && col in ['dogs', 'upgrades', 'clears', 'walks', 'crafts'];
+        allow create, update: if (isMember(code) || isAdmin()) && col in ['dogs', 'upgrades', 'clears', 'walks', 'crafts', 'island'];
         allow delete: if isAdmin();
       }
     }

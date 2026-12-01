@@ -8,7 +8,7 @@ const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
 const CENTER={lat:25.0330,lng:121.5355};
-const S={code:null,group:null,dogs:[],sightings:[],upgrades:[],clears:[],walks:[],crafts:[],members:[],tab:'map',sel:null,pick:false,draft:null,uid:'me',names:{},mode:'loading',aiImg:false,loaded:false,view:null,readonly:false,battle:null,missions:[],signups:[],bonuses:[],contacts:null,isAdmin:false,admin:false,aTab:'map',A:null,aSel:null};
+const S={code:null,group:null,dogs:[],sightings:[],upgrades:[],clears:[],walks:[],crafts:[],members:[],layout:{},isl:{scene:'island',edit:false,sel:null},drag:null,tab:'map',sel:null,pick:false,draft:null,uid:'me',names:{},mode:'loading',aiImg:false,loaded:false,view:null,readonly:false,battle:null,missions:[],signups:[],bonuses:[],contacts:null,isAdmin:false,admin:false,aTab:'map',A:null,aSel:null};
 let F=null,AIM=null,unsubs=[];
 const toast=(m,ms=2600)=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',ms)};
 const ls={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
@@ -68,7 +68,7 @@ function subBonuses(c){
 }
 const store={
   async getGroup(c){if(F){const s=await F.getDoc(G(c));return s.exists()?s.data():null}return mem[c]?mem[c].info:null},
-  async createGroup(c,info){if(F)return F.setDoc(G(c),info);mem[c]={info,dogs:{},sightings:{},upgrades:{},clears:{},walks:{},crafts:{},members:{}};memEmit(c)},
+  async createGroup(c,info){if(F)return F.setDoc(G(c),info);mem[c]={info,dogs:{},sightings:{},upgrades:{},clears:{},walks:{},crafts:{},island:{},members:{}};memEmit(c)},
   async put(c,col,id,data){if(F)return F.setDoc(F.doc(F.db,'groups',c,col,id),data);mem[c][col][id]=data;memEmit(c)},
   async patch(c,col,id,data){if(F)return F.updateDoc(F.doc(F.db,'groups',c,col,id),data);Object.assign(mem[c][col][id],data);memEmit(c)},
   async flag(c,id){if(F)return F.updateDoc(F.doc(F.db,'groups',c,'sightings',id),{flags:F.arrayUnion(S.uid)});const s=mem[c].sightings[id];s.flags=[...new Set([...(s.flags||[]),S.uid])];memEmit(c)}
@@ -84,10 +84,11 @@ function subscribe(c){
     const err=e=>{got();console.error(e);toast('讀取中斷：'+(e.code||'錯誤'))};
     const mp=q=>q.docs.map(d=>({...d.data(),id:d.id}));
     unsubs.push(F.onSnapshot(G(c),s=>{if(!s.metadata.fromCache)got();S.group=s.exists()?s.data():null;render()},err));
+    unsubs.push(F.onSnapshot(F.doc(F.db,'groups',c,'island','layout'),d=>{if(S.layoutDirty)return;S.layout=d.exists()?d.data():{};if(!S.drag&&S.view==='base')renderIsland()},err));
     for(const col of ['dogs','members','upgrades','clears','walks','crafts'])unsubs.push(F.onSnapshot(F.collection(F.db,'groups',c,col),q=>{S[col]=mp(q);render();fillDogSel()},err));
     unsubs.push(F.onSnapshot(F.query(F.collection(F.db,'groups',c,'sightings'),F.orderBy('t','desc'),F.limit(300)),q=>{S.sightings=mp(q);render();renderRecent()},err));
   }else{
-    memCb=()=>{const g=mem[c];S.group=g.info;for(const col of ['dogs','members','upgrades','clears','walks','crafts'])S[col]=Object.entries(g[col]).map(([id,v])=>({...v,id}));S.sightings=Object.entries(g.sightings).map(([id,v])=>({...v,id})).sort((a,b)=>b.t-a.t);render();fillDogSel();renderRecent()};
+    memCb=()=>{const g=mem[c];S.group=g.info;if(!S.layoutDirty)S.layout=(g.island&&g.island.layout)||{};for(const col of ['dogs','members','upgrades','clears','walks','crafts'])S[col]=Object.entries(g[col]).map(([id,v])=>({...v,id}));S.sightings=Object.entries(g.sightings).map(([id,v])=>({...v,id})).sort((a,b)=>b.t-a.t);render();fillDogSel();renderRecent()};
     got();memCb();
   }
 }
@@ -111,6 +112,7 @@ async function createGroup(){
     {name:'斑斑',features:'黑白花、腿長、很親人',tracker:null,lat:25.0301,lng:121.5410}
   ];
   for(const d of demo)await write(()=>store.put(code,'dogs',newId(),{...d,sample:true,createdAt:t,by:S.uid}));
+  if(!F&&/mockmats/.test(location.search))await store.put(code,'walks','w0',{uid:S.uid,start:t,end:t,dist:2000,xp:0,cans:0,mats:{wood:20,stone:20,seed:20,yarn:20,bone:10,star:5}});
   S.pendingCode=code;ls.set('lr_code',code);
   $('#doneCode').textContent=code;$('#doneName').textContent=team;stStep('stDone');
 }
@@ -243,6 +245,106 @@ function myWalkStats(){
   return {n:mine.length,km:mine.reduce((a,w)=>a+(+w.dist||0),0)/1000};
 }
 
+/* ---------- 隊伍小島（仿 Livly Island）---------- */
+const DECOS=[
+  {id:'tree',icon:'🌳',name:'大樹',scene:'island',size:58,cost:{wood:2,seed:1}},
+  {id:'palm',icon:'🌴',name:'椰子樹',scene:'island',size:58,cost:{wood:2,seed:2}},
+  {id:'flower',icon:'🌷',name:'花圃',scene:'island',cost:{seed:2}},
+  {id:'sunflower',icon:'🌻',name:'向日葵',scene:'island',cost:{seed:3}},
+  {id:'doghouse',icon:'🏠',name:'狗屋',scene:'island',size:54,cost:{wood:3,stone:1}},
+  {id:'bench',icon:'🪑',name:'長椅',scene:'island',cost:{wood:2}},
+  {id:'rock',icon:'🪨',name:'大石頭',scene:'island',cost:{stone:2}},
+  {id:'mushroom',icon:'🍄',name:'香菇',scene:'island',cost:{seed:1,stone:1}},
+  {id:'tent',icon:'⛺',name:'帳篷',scene:'island',size:54,cost:{yarn:2,wood:2}},
+  {id:'bed2',icon:'🛏️',name:'小床',scene:'room',size:54,cost:{wood:3,yarn:1}},
+  {id:'sofa',icon:'🛋️',name:'沙發',scene:'room',size:54,cost:{wood:2,yarn:2}},
+  {id:'plant',icon:'🪴',name:'盆栽',scene:'room',cost:{seed:1,stone:1}},
+  {id:'lamp',icon:'🪔',name:'小油燈',scene:'room',cost:{stone:1,star:1}},
+  {id:'frame',icon:'🖼️',name:'掛畫',scene:'room',cost:{wood:1,yarn:1}},
+  {id:'ballr',icon:'⚽',name:'玩具球',scene:'room',cost:{yarn:1}},
+  {id:'bowl',icon:'🥣',name:'飯碗',scene:'room',cost:{stone:1,bone:1}},
+  {id:'teddy',icon:'🧸',name:'布偶',scene:'room',cost:{yarn:2,seed:1}},
+  {id:'cap',icon:'🧢',name:'棒球帽',scene:'wear',slot:'hat',cost:{yarn:2}},
+  {id:'ribbon',icon:'🎀',name:'蝴蝶結',scene:'wear',slot:'hat',cost:{yarn:1,seed:1}},
+  {id:'crown',icon:'👑',name:'小皇冠',scene:'wear',slot:'hat',cost:{star:1,stone:2}},
+  {id:'scarf',icon:'🧣',name:'圍巾',scene:'wear',slot:'neck',cost:{yarn:3}},
+  {id:'bell',icon:'🔔',name:'鈴鐺項圈',scene:'wear',slot:'neck',cost:{stone:1,bone:1}},
+  {id:'shades',icon:'🕶️',name:'墨鏡',scene:'wear',slot:'face',cost:{stone:2,star:1}}
+];
+const SLOT={hat:'頭上',neck:'脖子',face:'臉上'};
+const owned=id=>S.crafts.filter(c=>c.deco===id).length;
+const placed=(id,scene)=>((S.layout||{})[scene]||[]).filter(it=>it.k===id).length;
+const canMake=(cost,inv)=>Object.entries(cost).every(([k,v])=>inv[k]>=v);
+let layoutTimer=null;
+function saveLayout(){
+  clearTimeout(layoutTimer);
+  S.layoutDirty=true;
+  layoutTimer=setTimeout(async()=>{const L=S.layout||{};await write(()=>store.put(S.code,'island','layout',{island:L.island||[],room:L.room||[],wear:L.wear||{},updatedAt:now(),by:S.uid}));S.layoutDirty=false},500);
+}
+function sceneBg(scene){
+  if(scene==='island')return `<defs><linearGradient id="isky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe6ff"/><stop offset="1" stop-color="#eaf7ff"/></linearGradient></defs>
+  <rect width="400" height="300" fill="url(#isky)"/><circle cx="340" cy="52" r="22" fill="#ffd95a"/><ellipse cx="90" cy="60" rx="34" ry="12" fill="#fff" opacity=".9"/><ellipse cx="115" cy="52" rx="22" ry="12" fill="#fff" opacity=".9"/>
+  <rect y="175" width="400" height="125" fill="#5ec4e8"/><path d="M0 182 Q25 176 50 182 T100 182 T150 182 T200 182 T250 182 T300 182 T350 182 T400 182 V190 H0Z" fill="#9adcf2"/>
+  <ellipse cx="200" cy="228" rx="188" ry="66" fill="#f3d9a4"/><ellipse cx="200" cy="214" rx="168" ry="56" fill="#86cc63"/><ellipse cx="170" cy="200" rx="90" ry="22" fill="#9fda7c" opacity=".7"/>`;
+  return `<rect width="400" height="300" fill="#fbeedd"/><rect width="400" height="150" fill="#f6dcc0"/><path d="M0 150h400" stroke="#d9b88f" stroke-width="6"/>
+  <rect y="153" width="400" height="147" fill="#e2bf91"/>${[1,2,3,4,5,6,7].map(i=>`<path d="M${i*64} 153 L${i*64-40} 300" stroke="#cfa877" stroke-width="2"/>`).join('')}
+  <rect x="36" y="30" width="86" height="72" rx="6" fill="#bfe6ff" stroke="#fff" stroke-width="7"/><path d="M79 30v72M36 66h86" stroke="#fff" stroke-width="4"/>
+  <ellipse cx="200" cy="240" rx="130" ry="34" fill="#f3a7a0" opacity=".5"/>`;
+}
+function sceneSVG(scene){
+  const L=S.layout||{},G=gameState(),items=(L[scene]||[]),sel=S.isl.sel,edit=S.isl.edit;
+  const floorY=scene==='island'?205:240;
+  const parts=items.map(it=>{const d=DECOS.find(x=>x.id===it.k);if(!d)return null;const z=d.size||42;
+    return {y:+it.y,html:`<g class="deco${edit?' ed':''}" data-iid="${esc(it.id)}" transform="translate(${+it.x} ${+it.y})"><ellipse cx="0" cy="2" rx="${z*.38}" ry="5" fill="#0002"/><text y="0" text-anchor="middle" font-size="${z}">${d.icon}</text>${sel===it.id?`<rect x="${-z*.6}" y="${-z*1.05}" width="${z*1.2}" height="${z*1.15}" rx="8" fill="none" stroke="#ff5a36" stroke-width="3" stroke-dasharray="6 4"/>`:''}</g>`}}).filter(Boolean);
+  const pet=petSVG(G.stage,2,L.wear).replace('<svg viewBox="0 0 240 220"','<svg x="-48" y="-86" width="96" height="88" viewBox="0 0 240 220"');
+  parts.push({y:floorY,html:`<g class="petwalk" data-act="petTap"><g transform="translate(200 ${floorY})">${pet}</g></g>`});
+  parts.sort((a,b)=>a.y-b.y);
+  return `<svg id="isvg" viewBox="0 0 400 300" role="img" aria-label="${scene==='island'?'隊伍小島':'吉祥物房間'}">${sceneBg(scene)}${parts.map(p=>p.html).join('')}<g id="bubble"></g></svg>`;
+}
+function renderIsland(){
+  const box=document.getElementById('islandPart');if(!box||S.drag||!S.code)return;
+  const sc=S.isl.scene,L=S.layout||{},inv=inventory(),g=S.group||{};
+  const tabs=`<div class="atabs">${[['island','🏝️ 小島'],['room','🏠 小房間'],['wear','👕 裝扮']].map(([k,l])=>`<button data-isc="${k}" class="${sc===k?'on':''}">${l}</button>`).join('')}</div>`;
+  let body='';
+  if(sc==='wear'){
+    const w=L.wear||{};
+    body=`<div class="iview" style="display:grid;place-items:center;background:linear-gradient(#fff4e0,#ffe6c7)"><div style="width:min(70vw,260px)">${petSVG(gameState().stage,2,w)}</div></div>
+    <div class="small" style="margin:8px 0">做好的配件可以讓 ${esc(g.petName||'吉祥物')} 穿上，全隊都看得到。</div>
+    ${DECOS.filter(d=>d.scene==='wear').map(d=>{const n=owned(d.id),on=w[d.slot]===d.id,can=canMake(d.cost,inv);
+      return `<div class="feed"><span style="font-size:28px">${d.icon}</span><div style="flex:1"><b>${d.name}</b> <span class="small">· ${SLOT[d.slot]}</span><div class="small">${n?'已擁有':'需要 '+matStr(d.cost)}</div></div>${n?`<button class="btn sm ${on?'ghost':'co'}" data-act="wear" data-id="${d.id}">${on?'脫下':'穿上'}</button>`:`<button class="btn sm ${can?'co':'ghost'}" data-act="makeDeco" data-id="${d.id}" ${can?'':'disabled'}>製作</button>`}</div>`}).join('')}`;
+  }else{
+    body=`<div class="iview" id="iview">${sceneSVG(sc)}</div>
+    <div class="row" style="margin:8px 0;gap:8px;flex-wrap:wrap"><span class="small">${S.isl.edit?'拖曳家具移動位置，點一下選取':'點吉祥物跟牠玩'}</span><span style="display:flex;gap:6px">${S.isl.edit&&S.isl.sel?'<button class="btn sm ghost bad" data-act="decoBack">收回</button>':''}<button class="btn sm ${S.isl.edit?'co':''}" data-act="islEdit">${S.isl.edit?'完成布置':'✏️ 布置'}</button></span></div>
+    <h3 style="font-size:18px;margin:12px 0 4px">${sc==='island'?'小島家具':'房間家具'}</h3>
+    ${DECOS.filter(d=>d.scene===sc).map(d=>{const n=owned(d.id),free=n-placed(d.id,sc),can=canMake(d.cost,inv);
+      return `<div class="feed"><span style="font-size:28px">${d.icon}</span><div style="flex:1"><b>${d.name}</b><div class="small">擁有 ${n} · 需要 ${matStr(d.cost)}</div></div><span style="display:flex;gap:6px">${free>0?`<button class="btn sm co" data-act="placeDeco" data-id="${d.id}">擺放</button>`:''}<button class="btn sm ghost" data-act="makeDeco" data-id="${d.id}" ${can?'':'disabled'}>製作</button></span></div>`}).join('')}`;
+  }
+  box.innerHTML=`<div class="card island"><h2 style="margin:0;white-space:nowrap">${esc(g.petName||'豆豆')} 的家</h2><div class="small" style="margin-top:4px">素材：${matStr(inv)||'還沒有，去散步撿素材吧！'}</div>${tabs}${body}</div>`;
+}
+function islandPt(e){const svg=document.getElementById('isvg');const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return {x:Math.max(20,Math.min(380,q.x)),y:Math.max(60,Math.min(292,q.y))}}
+document.addEventListener('pointerdown',e=>{
+  const g=e.target.closest&&e.target.closest('#isvg .deco');if(!g||!S.isl.edit)return;
+  e.preventDefault();const id=g.dataset.iid,sc=S.isl.scene,it=((S.layout||{})[sc]||[]).find(x=>x.id===id);if(!it)return;
+  S.drag={id,g,it,sx:e.clientX,sy:e.clientY,moved:false};try{g.setPointerCapture(e.pointerId)}catch(_){}
+});
+document.addEventListener('pointermove',e=>{
+  const d=S.drag;if(!d)return;
+  if(Math.abs(e.clientX-d.sx)+Math.abs(e.clientY-d.sy)>4)d.moved=true;
+  if(!d.moved)return;const p=islandPt(e);d.it.x=Math.round(p.x);d.it.y=Math.round(p.y);d.g.setAttribute('transform',`translate(${d.it.x} ${d.it.y})`);
+});
+document.addEventListener('pointerup',()=>{
+  const d=S.drag;if(!d)return;S.drag=null;
+  if(d.moved){S.isl.sel=d.id;saveLayout()}else S.isl.sel=S.isl.sel===d.id?null:d.id;
+  renderIsland();
+});
+function petTap(){
+  const b=document.getElementById('bubble');if(!b)return;
+  const lines=['汪！','今天也去散步嗎？','摸摸頭好舒服～','謝謝你照顧街上的朋友！','我想要新玩具！','肚子有點餓…'];
+  const y=S.isl.scene==='island'?110:145;
+  b.innerHTML=`<g class="pop"><rect x="120" y="${y-30}" width="160" height="34" rx="12" fill="#fff" stroke="#15171a" stroke-width="2"/><text x="200" y="${y-8}" text-anchor="middle" font-size="14" font-family="Huninn,sans-serif">${lines[Math.floor(Math.random()*lines.length)]}</text><text x="268" y="${y-30}" font-size="20">💕</text></g>`;
+  clearTimeout(petTap.t);petTap.t=setTimeout(()=>{b.innerHTML=''},2200);
+}
+
 /* ---------- missions ---------- */
 const fmt=t=>t?new Date(t).toLocaleString('zh-TW',{month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit'}):'—';
 const misState=m=>m.closed?'closed':now()<m.startAt?'soon':now()>m.endAt?'ended':'live';
@@ -269,7 +371,17 @@ async function setSign(mid,on){
 }
 
 /* ---------- pet drawing (original character) ---------- */
-function petSVG(st,mood){
+function wearSVG(w,st){
+  if(!w)return '';const D=id=>{const d=DECOS.find(x=>x.id===id);return d?d.icon:''};
+  const egg=st===0,o=[];
+  if(w.hat)o.push(`<text x="120" y="${egg?58:62}" font-size="54" text-anchor="middle">${D(w.hat)}</text>`);
+  if(w.face&&!egg)o.push(`<text x="120" y="122" font-size="44" text-anchor="middle">${D(w.face)}</text>`);
+  if(w.neck)o.push(`<text x="120" y="${egg?150:172}" font-size="38" text-anchor="middle">${D(w.neck)}</text>`);
+  return o.join('');
+}
+function injectWear(out,w,st){const ws=wearSVG(w,st);if(!ws)return out;const end=st===0?'</g></svg>':'</g></g></svg>';const at=out.lastIndexOf(end);return at<0?out:out.slice(0,at)+ws+out.slice(at)}
+function petSVG(st,mood,wear){return injectWear(petSVG0(st,mood),wear,st)}
+function petSVG0(st,mood){
   if(st===0)return `<svg viewBox="0 0 240 220" aria-label="寵物蛋"><ellipse cx="120" cy="204" rx="64" ry="9" fill="var(--shadow)"/><g class="bob"><path d="M120 34c40 0 64 58 64 98s-27 66-64 66-64-26-64-66 24-98 64-98z" fill="var(--sun)"/><path d="M84 84c9-20 24-32 34-34" stroke="#fff" stroke-opacity=".7" stroke-width="8" fill="none" stroke-linecap="round"/><circle cx="98" cy="142" r="10" fill="var(--sund)"/><circle cx="148" cy="112" r="13" fill="var(--sund)"/><circle cx="142" cy="170" r="7" fill="var(--sund)"/></g></svg>`;
   const s=st===1?.82:1,mouth=mood===2?'M108 124q12 13 24 0':mood===1?'M110 127h20':'M108 131q12-10 24 0';
   const eye=mood===0?`<path d="M94 102h12M134 102h12" stroke="#2a1f10" stroke-width="4" stroke-linecap="round"/>`:`<circle cx="100" cy="102" r="6" fill="#2a1f10"/><circle cx="140" cy="102" r="6" fill="#2a1f10"/><circle cx="102" cy="100" r="2" fill="#fff"/><circle cx="142" cy="100" r="2" fill="#fff"/>`;
@@ -579,7 +691,8 @@ function renderBase(){
   const G=gameState(),g=S.group||{},next=stageInfo(G.cleared+1);
   const by={};for(const s of S.sightings)if(ok(s))by[s.uid]=(by[s.uid]||0)+(+s.xp||0);
   const top=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,5);resolveNames(top.map(t=>t[0]));
-  $('#v-base').innerHTML=`<div class="pet" style="grid-template-columns:120px minmax(0,1fr);display:grid;align-items:center;padding:12px 14px;gap:10px;text-align:start"><div>${petSVG(G.stage,2)}</div>
+  renderIsland();
+  $('#baseMain').innerHTML=`<div class="pet" style="grid-template-columns:120px minmax(0,1fr);display:grid;align-items:center;padding:12px 14px;gap:10px;text-align:start"><div>${petSVG(G.stage,2,(S.layout||{}).wear)}</div>
    <div><div class="small">基地吉祥物</div><h2 style="margin:2px 0;font-size:28px">${esc(g.petName||'豆豆')}</h2><span class="chip">基地 Lv ${G.lv}</span>
    <div class="bar"><i style="width:${G.into}%;background:var(--sun)"></i></div><div class="small">經驗 ${G.into}/100</div></div></div>
   <div class="stats"><div class="stat"><b>${G.power}</b><span class="small">出戰戰力</span></div><div class="stat"><b>${G.cans}</b><span class="small">罐頭</span></div><div class="stat"><b>${G.cleared}</b><span class="small">已守住關卡</span></div></div>
@@ -598,11 +711,12 @@ function renderBase(){
   <h2>本週功臣</h2><div class="card">${top.length?top.map(([u,x],i)=>`<div class="feed"><span class="av" style="width:34px;height:34px;font-size:16px;background:${['var(--sun)','var(--sky)','var(--co)'][i]||'var(--off)'}">${i+1}</span><div style="flex:1">${esc(who(u))}</div><b>${x} 經驗</b></div>`).join(''):'<div class="small">還沒有人貢獻，去拍第一張吧！</div>'}</div><div id="teamPart"></div>`;
   renderTeam();
 }
-function stopBattle(){if(S.battle){cancelAnimationFrame(S.battle.raf);S.battle=null}}
+function stopBattle(){if(S.battle){cancelAnimationFrame(S.battle.raf);S.battle=null}const ip=document.getElementById('islandPart');if(ip)ip.hidden=false}
 function startBattle(){
   const G=gameState(),st=stageInfo(G.cleared+1),team=G.cards.slice(0,5);if(!team.length)return;
   window.scrollTo(0,0);
-  $('#v-base').innerHTML=`<div class="row"><h2 style="margin:4px 0">第 ${st.n} 關 防衛戰</h2><button class="btn sm ghost" data-act="retreat">撤退</button></div>
+  $('#islandPart').hidden=true;
+  $('#baseMain').innerHTML=`<div class="row"><h2 style="margin:4px 0">第 ${st.n} 關 防衛戰</h2><button class="btn sm ghost" data-act="retreat">撤退</button></div>
    <div class="fig" style="height:min(60vh,380px)"><canvas id="cv"></canvas></div><div class="small" id="bInfo" style="margin-top:8px"></div><div id="bEnd"></div>`;
   const cv=$('#cv'),W=cv.clientWidth,Hh=cv.clientHeight,dpr=devicePixelRatio||1;cv.width=W*dpr;cv.height=Hh*dpr;const x=cv.getContext('2d');x.scale(dpr,dpr);
   const lanes=3,lh=Hh/lanes,cc={},C=k=>cc[k]||(cc[k]=(()=>{const e=document.createElement('i');e.style.color=`var(${k})`;document.body.append(e);const v=getComputedStyle(e).color;e.remove();return v})());
@@ -853,6 +967,7 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab]');if(t){if(S.battle)stopBattle();S.bDone=false;S.tab=t.dataset.tab;if(S.pick){S.pick=false;$('#mapfig').classList.remove('pick')}render();return}
   if(e.target.id==='sos'){$('#sos').hidden=true;return}
   if(e.target.id==='locHelp'){e.target.remove();return}
+  const isc=e.target.closest('[data-isc]');if(isc){S.isl={scene:isc.dataset.isc,edit:false,sel:null};renderIsland();return}
   const at=e.target.closest('[data-at]');if(at){S.aTab=at.dataset.at;if(at.dataset.at==='sos')S.sosDraft=null;renderAdmin();if(!S.A&&!['missions','sos'].includes(S.aTab))loadAdmin();return}
   const as=e.target.closest('[data-asel]');if(as){S.aSel=as.dataset.asel;renderAdminMap();$('#amapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
   const sel=e.target.closest('[data-sel]');if(sel){S.sel=sel.dataset.sel;renderMap();$('#mapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
@@ -886,6 +1001,13 @@ document.addEventListener('click',async e=>{
   if(act==='aReload')loadAdmin();
   if(act==='locate')locateMe();
   if(act==='walkStart')startWalk();
+  if(act==='petTap')petTap();
+  if(act==='islEdit'){S.isl.edit=!S.isl.edit;S.isl.sel=null;renderIsland()}
+  if(act==='decoBack'){const sc=S.isl.scene;S.layout[sc]=(S.layout[sc]||[]).filter(x=>x.id!==S.isl.sel);S.isl.sel=null;saveLayout();renderIsland()}
+  if(act==='placeDeco'){const sc=S.isl.scene;S.layout=S.layout||{};S.layout[sc]=(S.layout[sc]||[]).concat([{id:newId(),k:a.dataset.id,x:120+Math.round(Math.random()*160),y:sc==='island'?190+Math.round(Math.random()*40):200+Math.round(Math.random()*70)}]);S.isl.edit=true;saveLayout();renderIsland();toast('已擺放，拖曳可以移動位置')}
+  if(act==='makeDeco'){const d=DECOS.find(x=>x.id===a.dataset.id),inv=inventory();if(d&&canMake(d.cost,inv)){a.disabled=true;if(await write(()=>store.put(S.code,'crafts',newId(),{uid:S.uid,t:now(),deco:d.id,cost:d.cost,xp:5})))toast(d.icon+' 做好了'+d.name+'！')}}
+  if(act==='wear'){const d=DECOS.find(x=>x.id===a.dataset.id);if(d){S.layout=S.layout||{};const w={...(S.layout.wear||{})};w[d.slot]=w[d.slot]===d.id?'':d.id;S.layout.wear=w;saveLayout();renderIsland();render()}}
+
   if(act==='craft'){const rc=RECIPES.find(x=>x.id===a.dataset.id),inv=inventory();if(rc&&Object.entries(rc.cost).every(([k,n])=>inv[k]>=n)){a.disabled=true;if(await write(()=>store.put(S.code,'crafts',newId(),{uid:S.uid,t:now(),recipe:rc.id,cost:rc.cost,xp:rc.xp})))toast(rc.icon+' 做好了'+rc.name+'！吉祥物很開心，+'+rc.xp+' 經驗')}}
   if(act==='walkStop')stopWalk();
   if(act==='locHelpClose'){const m=$('#locHelp');m&&m.remove()}
