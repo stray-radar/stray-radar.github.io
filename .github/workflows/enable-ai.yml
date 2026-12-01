@@ -1,0 +1,20 @@
+# 開啟 Firebase AI Logic（Gemini Developer API）需要的服務
+name: Enable AI services
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/enable-ai.yml']
+  workflow_dispatch:
+jobs:
+  enable:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enable APIs
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PROJECT: stray-radar-ce63e
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
+          gcloud services enable firebasevertexai.googleapis.com generativelanguage.googleapis.com --project "$PROJECT" && echo "ENABLED_OK"
+          gcloud services list --enabled --project "$PROJECT" --filter="name:(firebasevertexai.googleapis.com OR generativelanguage.googleapis.com)" --format="value(config.name)"
