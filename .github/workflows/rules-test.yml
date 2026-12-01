@@ -1,0 +1,21 @@
+# 用 Firebase 模擬器測試 firestore.rules（不會動到正式資料）
+name: Firestore rules test
+on:
+  push:
+    branches: [main]
+    paths: ['firestore.rules', 'tests/**', '.github/workflows/rules-test.yml']
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Run tests in emulator
+        working-directory: tests
+        run: |
+          npm install --no-audit --no-fund
+          npx -y firebase-tools@latest emulators:exec --only firestore --project demo-stray "node rules.test.mjs"
