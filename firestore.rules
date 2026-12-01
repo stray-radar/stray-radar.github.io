@@ -49,6 +49,11 @@ service cloud.firestore {
       allow read, write: if (signedIn() && request.auth.uid == uid) || isAdmin();
     }
 
+    // 緊急求助電話等設定：大家可讀，只有管理員能改
+    match /config/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
     match /missions/{id} {
       allow read: if signedIn();
       allow write: if isAdmin();

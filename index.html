@@ -67,6 +67,16 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 .mis{border-inline-start:5px solid var(--sky)}.mis.ev{border-inline-start-color:var(--sun)}.mis.done{opacity:.6}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(max-width:420px){.grid2{grid-template-columns:minmax(0,1fr)}}
 .btn.ghost.bad{color:var(--co)}.btn.co.bad{color:#fff}
+.sosbtn{border:0;cursor:pointer;background:#ffe3dd;color:#b23a2a;font-weight:700}
+.sheet{position:fixed;inset:0;z-index:20;background:#0007;display:flex;align-items:flex-end;justify-content:center}
+.sheetbox{position:relative;width:100%;max-width:560px;max-height:92vh;overflow:auto;background:light-dark(#fff7f5,#24191a);border-radius:22px 22px 0 0;padding:22px 18px calc(22px + env(safe-area-inset-bottom))}
+.sheetx{position:absolute;right:14px;top:14px;width:44px;height:44px;border-radius:50%;border:0;background:var(--card);color:var(--ink);font-size:18px;cursor:pointer}
+.sosgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(max-width:360px){.sosgrid{grid-template-columns:minmax(0,1fr)}}
+.sos{background:var(--bg);border:1px solid light-dark(#f1cfc8,#4a3030);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.sos b{font-size:16px}.sos .ph{font:700 26px Huninn,sans-serif;color:#b23a2a;white-space:nowrap;letter-spacing:.02em}
+.sos a{margin-top:auto;font-weight:700;color:#b23a2a;text-decoration:none;min-height:40px;display:flex;align-items:center}
+.aid{margin-top:14px;background:var(--bg);border-radius:14px;padding:10px 14px}.aid summary{font-weight:700;cursor:pointer;min-height:36px;display:flex;align-items:center}.aid li{margin:6px 0}
+.sosrow{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:6px;margin:8px 0}.sosrow input{min-height:42px}.sosrow .d{grid-column:1/3}
 .adminchip{border:0;cursor:pointer;background:var(--ink);color:var(--bg);font-weight:700}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
 .tabs div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:560px}
@@ -96,6 +106,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 <header>
   <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="var(--co)"/><circle cx="20" cy="20" r="11" fill="none" stroke="#fff" stroke-width="2" opacity=".6"/><path d="M20 20L33 11" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="26" cy="25" r="3" fill="var(--sun)"/></svg>
   <h1>浪浪雷達</h1>
+  <button class="chip sosbtn" data-act="sos" aria-haspopup="dialog">＋ 緊急求助</button>
   <button class="chip adminchip" id="adminBtn" data-act="admin" hidden>管理後台</button>
   <span class="chip" id="hdrCode" hidden>隊伍代碼 <b></b></span>
 </header>
@@ -194,7 +205,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 <section class="view" id="v-team"></section>
 <section class="view" id="v-admin">
   <div class="row" style="margin-bottom:10px"><h2 style="margin:0">管理後台</h2><button class="btn sm ghost" data-act="adminExit">回到遊戲</button></div>
-  <div class="atabs" id="atabs"><button data-at="map">動物位置</button><button data-at="usage">隊伍與使用者</button><button data-at="missions">任務與活動</button></div>
+  <div class="atabs" id="atabs"><button data-at="map">動物位置</button><button data-at="usage">隊伍與使用者</button><button data-at="missions">任務與活動</button><button data-at="sos">緊急電話</button></div>
   <div class="row small" style="margin-bottom:8px"><span id="aStamp">尚未載入</span><button class="btn sm ghost" data-act="aReload">重新整理</button></div>
   <div id="a-map" hidden>
     <div class="fig" id="amapfig"><svg id="amap" role="img" aria-label="所有隊伍的狗狗位置"></svg></div>
@@ -202,6 +213,11 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
     <div id="aDetail"></div><h2>全部動物</h2><div id="aDogs"></div>
   </div>
   <div id="a-usage" hidden></div>
+  <div id="a-sos" hidden>
+    <div class="card"><h3 style="font-size:21px">緊急求助電話</h3><p class="small">玩家按右上角「緊急求助」會看到這份名單，點「點此撥號」可直接打電話。可加入犬舍、學校校安、警衛室等。</p>
+    <div id="sosEdit"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm ghost" data-act="sosAdd">＋ 新增一筆</button><button class="btn sm co" data-act="sosSave">儲存名單</button></div></div>
+  </div>
   <div id="a-missions" hidden>
     <div class="card">
       <h3 style="font-size:21px">發布新任務或活動</h3>
@@ -228,6 +244,23 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 </div></nav>
 </div>
 <div class="toast" id="toast"></div>
+<div class="sheet" id="sos" role="dialog" aria-modal="true" aria-labelledby="sosTitle" hidden>
+  <div class="sheetbox">
+    <button class="sheetx" data-act="sosClose" aria-label="關閉">✕</button>
+    <h2 id="sosTitle" style="margin:0 0 6px;color:#b23a2a">＋ 緊急求助</h2>
+    <p style="margin:0 0 12px">正在被追咬或有人受傷，請先到安全的地方，再直接打電話求助。</p>
+    <div class="sosgrid" id="sosList"></div>
+    <details class="aid"><summary>被抓傷、咬傷後怎麼做？</summary>
+      <ol>
+        <li>先離開現場到安全處，不要追打或靠近那隻狗。</li>
+        <li>立刻用肥皂和大量流動清水沖洗傷口至少 15 分鐘，再用優碘等消毒。</li>
+        <li>盡快就醫，告訴醫師是被動物咬傷或抓傷，由醫師評估是否需要破傷風或狂犬病相關處置。</li>
+        <li>記下時間、地點和狗的外觀，方便醫師與動保單位追蹤；可撥 1959 通報。</li>
+        <li>大量出血、傷口很深或無法自行就醫，請直接撥 119。</li>
+      </ol>
+    </details>
+  </div>
+</div>
 
 <script src="firebase-config.js"></script>
 <script src="app.js"></script>

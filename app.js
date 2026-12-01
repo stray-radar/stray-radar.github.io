@@ -8,7 +8,7 @@ const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
 const CENTER={lat:25.0330,lng:121.5355};
-const S={code:null,group:null,dogs:[],sightings:[],upgrades:[],clears:[],members:[],tab:'map',sel:null,pick:false,draft:null,uid:'me',names:{},mode:'loading',aiImg:false,loaded:false,view:null,readonly:false,battle:null,missions:[],signups:[],bonuses:[],isAdmin:false,admin:false,aTab:'map',A:null,aSel:null};
+const S={code:null,group:null,dogs:[],sightings:[],upgrades:[],clears:[],members:[],tab:'map',sel:null,pick:false,draft:null,uid:'me',names:{},mode:'loading',aiImg:false,loaded:false,view:null,readonly:false,battle:null,missions:[],signups:[],bonuses:[],contacts:null,isAdmin:false,admin:false,aTab:'map',A:null,aSel:null};
 let F=null,AIM=null,unsubs=[];
 const toast=(m,ms=2600)=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',ms)};
 const ls={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
@@ -25,12 +25,28 @@ const gstore={
   async patch(col,id,data){if(F)return F.updateDoc(F.doc(F.db,col,id),data);mem.$g[col][id]={...mem.$g[col][id],...data};gCb&&gCb()},
   async attend(uid,mid){const t=now();if(F)return F.updateDoc(F.doc(F.db,'signups',uid),{['m.'+mid+'.attended']:true,['m.'+mid+'.checkedAt']:t});const o=mem.$g.signups[uid];o.m=deepMerge(o.m,{[mid]:{attended:true,checkedAt:t}});gCb&&gCb()}
 };
+const DEFAULT_CONTACTS=[
+  {name:'動物救援與通報',phone:'1959',desc:'受傷、受困、具攻擊性的犬貓 · 全國動保專線'},
+  {name:'人員緊急救護',phone:'119',desc:'嚴重傷勢、大量出血或無法自行就醫'},
+  {name:'警察',phone:'110',desc:'人身安全受威脅、需要警方協助'}
+];
+const contacts=()=>(S.contacts&&S.contacts.length?S.contacts:DEFAULT_CONTACTS);
+const telOf=p=>String(p||'').replace(/[^\d+#*]/g,'');
+function renderSos(){
+  $('#sosList').innerHTML=contacts().map(c=>`<div class="sos"><b>${esc(c.name)}</b><span class="ph">${esc(c.phone)}</span>${c.desc?`<span class="small">${esc(c.desc)}</span>`:''}<a href="tel:${esc(telOf(c.phone))}">點此撥號 ›</a></div>`).join('');
+}
+function renderSosEdit(){
+  const list=S.sosDraft||(S.sosDraft=contacts().map(c=>({...c})));
+  $('#sosEdit').innerHTML=list.map((c,i)=>`<div class="sosrow"><input data-sos="${i}" data-k="name" value="${esc(c.name)}" placeholder="單位名稱" aria-label="單位名稱"><input data-sos="${i}" data-k="phone" value="${esc(c.phone)}" placeholder="電話" inputmode="tel" aria-label="電話"><button class="btn sm ghost bad" data-act="sosDel" data-i="${i}" aria-label="刪除">刪除</button><input class="d" data-sos="${i}" data-k="desc" value="${esc(c.desc||'')}" placeholder="說明（例：校內追咬 · 24 小時）" aria-label="說明"></div>`).join('')||'<p class="small">名單是空的，玩家會看到預設的 1959、119、110。</p>';
+}
+document.addEventListener('input',e=>{const t=e.target.closest('[data-sos]');if(t&&S.sosDraft){S.sosDraft[+t.dataset.sos][t.dataset.k]=t.value}});
 function subGlobal(){
   const set=(k,v)=>{S[k]=v;if(S.view==='base')renderBase();if(S.view==='admin')renderAdmin()};
   if(F){
     const err=e=>console.warn(e),mp=q=>q.docs.map(d=>({...d.data(),id:d.id}));
     F.onSnapshot(F.collection(F.db,'missions'),q=>set('missions',mp(q)),err);
     F.onSnapshot(F.collection(F.db,'signups'),q=>set('signups',mp(q)),err);
+    F.onSnapshot(F.doc(F.db,'config','contacts'),d=>{S.contacts=d.exists()&&Array.isArray(d.data().items)?d.data().items:null;if(!$('#sos').hidden)renderSos()},err);
   }else{gCb=()=>{const g=mem.$g;S.missions=Object.entries(g.missions).map(([id,v])=>({...v,id}));S.signups=Object.entries(g.signups).map(([id,v])=>({...v,id}));S.bonuses=Object.values(g.bonuses).filter(b=>b.code===S.code);set('missions',S.missions)};gCb()}
 }
 let bonusUnsub=null;
@@ -481,7 +497,8 @@ function adminPoints(){
 }
 function renderAdmin(){
   document.querySelectorAll('#atabs button').forEach(b=>b.classList.toggle('on',b.dataset.at===S.aTab));
-  for(const k of ['map','usage','missions'])$('#a-'+k).hidden=k!==S.aTab;
+  for(const k of ['map','usage','missions','sos'])$('#a-'+k).hidden=k!==S.aTab;
+  if(S.aTab==='sos'&&!document.activeElement.closest('#sosEdit'))renderSosEdit();
   $('#mEvOnly').hidden=$('#mKind').value!=='event';$('#mPhOnly').hidden=$('#mKind').value==='event';
   if(S.aTab==='missions')renderAdminMissions();
   if(!S.A)return;
@@ -633,7 +650,8 @@ function render(){
 }
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab]');if(t){if(S.battle)stopBattle();S.bDone=false;S.tab=t.dataset.tab;if(S.pick){S.pick=false;$('#mapfig').classList.remove('pick')}render();return}
-  const at=e.target.closest('[data-at]');if(at){S.aTab=at.dataset.at;renderAdmin();if(!S.A&&S.aTab!=='missions')loadAdmin();return}
+  if(e.target.id==='sos'){$('#sos').hidden=true;return}
+  const at=e.target.closest('[data-at]');if(at){S.aTab=at.dataset.at;if(at.dataset.at==='sos')S.sosDraft=null;renderAdmin();if(!S.A&&!['missions','sos'].includes(S.aTab))loadAdmin();return}
   const as=e.target.closest('[data-asel]');if(as){S.aSel=as.dataset.asel;renderAdminMap();$('#amapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
   const sel=e.target.closest('[data-sel]');if(sel){S.sel=sel.dataset.sel;renderMap();$('#mapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
   const a=e.target.closest('[data-act]');if(!a)return;
@@ -664,6 +682,15 @@ document.addEventListener('click',async e=>{
   if(act==='copyUid'){try{await navigator.clipboard.writeText(S.uid);toast('已複製')}catch{toast(S.uid)}}
   if(act==='adminExit'){S.admin=false;S.view=null;render()}
   if(act==='aReload')loadAdmin();
+  if(act==='sos'){renderSos();$('#sos').hidden=false;$('.sheetx').focus()}
+  if(act==='sosClose')$('#sos').hidden=true;
+  if(act==='sosAdd'){S.sosDraft.push({name:'',phone:'',desc:''});renderSosEdit()}
+  if(act==='sosDel'){S.sosDraft.splice(+a.dataset.i,1);renderSosEdit()}
+  if(act==='sosSave'){
+    const items=S.sosDraft.map(c=>({name:String(c.name||'').trim().slice(0,30),phone:String(c.phone||'').trim().slice(0,20),desc:String(c.desc||'').trim().slice(0,60)})).filter(c=>c.name&&telOf(c.phone));
+    const ok2=F?await write(()=>F.setDoc(F.doc(F.db,'config','contacts'),{items,updatedAt:now(),by:S.uid})):(S.contacts=items,true);
+    if(ok2){S.sosDraft=null;toast('已儲存緊急電話名單');renderSosEdit()}
+  }
   if(act==='delTeam'){const g=S.A&&S.A.groups.find(x=>x.code===a.dataset.code);confirmDel(a,'隊伍「'+((g&&g.info.teamName)||a.dataset.code)+'」',()=>delTeam(a.dataset.code))}
   if(act==='delUser')confirmDel(a,'使用者「'+name(a.dataset.uid)+'」',()=>delUser(a.dataset.uid,a.dataset.code||null));
   if(act==='mPublish')publishMission();
@@ -724,3 +751,5 @@ render();
 })();
 
 }
+
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=document.getElementById('sos');if(m&&!m.hidden)m.hidden=true}});
