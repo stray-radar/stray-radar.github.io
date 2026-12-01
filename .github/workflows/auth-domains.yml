@@ -1,0 +1,27 @@
+# 把 auth-domains.txt 裡的網域加入 Firebase Authentication「已授權網域」
+name: Firebase authorized domains
+on:
+  push:
+    branches: [main]
+    paths: ['auth-domains.txt', '.github/workflows/auth-domains.yml']
+  workflow_dispatch:
+jobs:
+  domains:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add domains
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PROJECT: stray-radar-ce63e
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/sa.json" --quiet
+          TOKEN=$(gcloud auth print-access-token)
+          API="https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config"
+          CUR=$(curl -sf -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: $PROJECT" "$API")
+          echo "目前：$(echo "$CUR" | jq -c '.authorizedDomains')"
+          NEW=$(echo "$CUR" | jq -c --rawfile f auth-domains.txt '{authorizedDomains: ((.authorizedDomains // []) + ($f | split("\n") | map(select(length>0)))) | unique}')
+          echo "更新為：$NEW"
+          curl -sf -X PATCH -H "Authorization: Bearer $TOKEN" -H "x-goog-user-project: $PROJECT" -H "Content-Type: application/json" \
+            "$API?updateMask=authorizedDomains" -d "$NEW" | jq -c '.authorizedDomains'
