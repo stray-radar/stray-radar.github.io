@@ -15,7 +15,6 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - name: Run tests in emulator
-        working-directory: tests
         run: |
-          npm install --no-audit --no-fund
-          npx -y firebase-tools@latest emulators:exec --only firestore --project demo-stray "node rules.test.mjs"
+          (cd tests && npm install --no-audit --no-fund)
+          npx -y firebase-tools@latest emulators:exec --only firestore --project demo-stray "node tests/rules.test.mjs"

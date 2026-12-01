@@ -1,7 +1,7 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import { doc, setDoc, getDocs, collection, deleteDoc, writeBatch, query, where, updateDoc } from 'firebase/firestore';
 import fs from 'fs';
-const env = await initializeTestEnvironment({ projectId: 'demo-stray', firestore: { rules: fs.readFileSync('../firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } });
+const env = await initializeTestEnvironment({ projectId: 'demo-stray', firestore: { rules: fs.readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } });
 const seed = async (code, n) => env.withSecurityRulesDisabled(async c => {
   const db = c.firestore();
   await setDoc(doc(db, 'admins/alice'), { role: 'admin' });
