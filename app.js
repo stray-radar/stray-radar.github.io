@@ -361,13 +361,13 @@ const onFile=async e=>{
     showDraft();
     // 照片沒有定位標籤時：自動改用手機目前定位
     if(!S.draft.loc){
-      toast(isIOS?'這張照片沒有定位標籤（可能被移除，或相機沒開定位），先改用手機目前位置':'這張照片沒有定位標籤（可能相機沒開「位置標籤」，或從相簿選時被移除），先改用手機目前位置',6000);
+      toast(e.target.id==='cam'?'已使用手機目前位置（剛拍的照片，位置就是現場）':isIOS?'這張照片沒有定位標籤（可能被移除，或相機沒開定位），先改用手機目前位置':'這張照片沒有定位標籤（可能相機沒開「位置標籤」，或從相簿選時被移除），先改用手機目前位置',6000);
       autoLocate(S.draft);
     }else toast('✅ 已使用照片自帶的定位標籤');
   }catch(err){toast(isIOS?'讀不了這張照片，請再選一次':'讀不了這張照片（HEIC 格式在 Android 上無法顯示），請改選 JPG 照片',5000)}
   e.target.value='';
 };
-$('#file2').addEventListener('change',onFile);
+$('#file2').addEventListener('change',onFile);$('#cam').addEventListener('change',onFile);
 function fillDogSel(){
   const sel=$('#dogSel'),cur=sel.value;
   const opts=(AIM?[['__auto','讓 AI 判斷是哪一隻']]:[]).concat(S.dogs.map(d=>[d.id,d.name]),[['__new','新狗狗（第一次見到）'],['__none','不確定']]);
