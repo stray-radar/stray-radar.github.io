@@ -592,15 +592,23 @@ function renderUsage(){
   <p class="small">回報數以每隊最近 300 筆計算。刪除隊伍會一併刪除該隊的狗狗、回報照片與遊戲進度；刪除使用者會把他移出隊伍並清除報名紀錄（他過去的回報照片會保留，狗狗位置不受影響）。</p>`;
 }
 async function delDocs(refs){
-  for(let i=0;i<refs.length;i+=400){const b=F.writeBatch(F.db);refs.slice(i,i+400).forEach(x=>b.delete(x));await b.commit()}
+  let fail=null;
+  for(let i=0;i<refs.length;i+=10){
+    await Promise.all(refs.slice(i,i+10).map(r=>F.deleteDoc(r).catch(e=>{console.warn('delete',r.path,e);fail=fail||e})));
+  }
+  if(fail)throw fail;
 }
 async function delTeam(code){
   if(F){
     const refs=[];
-    for(const col of ['dogs','members','sightings','upgrades','clears'])(await F.getDocs(F.collection(F.db,'groups',code,col))).docs.forEach(d=>refs.push(d.ref));
-    (await F.getDocs(F.query(F.collection(F.db,'bonuses'),F.where('code','==',code)))).docs.forEach(d=>refs.push(d.ref));
+    for(const col of ['dogs','sightings','upgrades','clears']){
+      try{(await F.getDocs(F.collection(F.db,'groups',code,col))).docs.forEach(d=>refs.push(d.ref))}catch(e){console.warn(col,e)}
+    }
+    try{(await F.getDocs(F.query(F.collection(F.db,'bonuses'),F.where('code','==',code)))).docs.forEach(d=>refs.push(d.ref))}catch(e){console.warn('bonuses',e)}
     await delDocs(refs);
     for(const u of (S.A.users||[]).filter(u=>u.code===code))await F.updateDoc(F.doc(F.db,'users',u.id),{code:null}).catch(()=>{});
+    const mem=[];try{(await F.getDocs(F.collection(F.db,'groups',code,'members'))).docs.forEach(d=>mem.push(d.ref))}catch(e){console.warn('members',e)}
+    await delDocs(mem);
     await F.deleteDoc(F.doc(F.db,'groups',code));
   }else delete mem[code];
 }
@@ -614,7 +622,7 @@ async function delUser(uid,code){
 async function confirmDel(btn,label,fn){
   if(btn.dataset.armed!=='1'){btn.dataset.armed='1';const t=btn.textContent;btn.textContent='再按一次確定刪除';btn.classList.add('co');setTimeout(()=>{if(btn.isConnected){btn.dataset.armed='';btn.textContent=t;btn.classList.remove('co')}},4000);return}
   btn.disabled=true;btn.textContent='刪除中…';
-  if(await write(fn)){toast('已刪除'+label);loadAdmin()}else{btn.disabled=false;btn.textContent='刪除失敗'}
+  try{await fn();toast('已刪除'+label);loadAdmin()}catch(e){console.error(e);btn.disabled=false;btn.textContent='刪除失敗';toast('刪除失敗：'+((e&&(e.code||e.message))||'未知錯誤'),8000)}
 }
 function renderAdminMissions(){
   const teamName=c=>{const g=S.A&&S.A.groups.find(x=>x.code===c);return g?(g.info.teamName||c):c};
