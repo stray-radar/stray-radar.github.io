@@ -252,6 +252,15 @@ function drawMap(el=$('#map'),pts=points(),main=true){
   if(!o.fitted&&ll.length){o.fitted=true;if(ll.length===1)m.setView(ll[0],17);else m.fitBounds(ll,{padding:[40,40],maxZoom:17})}
 }
 function fitAll(el,pts){const o=MAPS[el.id];if(!o)return;const ll=pts.map(p=>[p.lat,p.lng]);if(ll.length)o.m.fitBounds(ll,{padding:[40,40],maxZoom:17})}
+function locHelp(e){
+  if(e&&e.code!==1){toast(e.code===3?'定位逾時，請到戶外或稍後再試，也可以在地圖上點選':'暫時無法取得定位，請稍後再試或在地圖上點選',5000);return}
+  const ios=/iphone|ipad|ipod|macintosh/i.test(navigator.userAgent)&&'ontouchend' in document;
+  const steps=ios?`<ol><li>iPhone／iPad「設定」→「隱私權與安全性」→「定位服務」：打開，並把「<b>Safari 網站</b>」設為「使用 App 期間」、開啟「精確位置」。</li><li>回 Safari，點網址列左邊的 <b>≡</b> 或「大小」圖示 →「網站設定」→「位置」→ 選「<b>允許</b>」。</li><li>重新整理這個頁面再試一次。</li></ol>`
+    :`<ol><li>手機「設定」→「位置」：打開定位，並確認 <b>Chrome</b> 的位置權限是「使用時允許」。</li><li>回 Chrome，點網址列左邊的 <b>⚙／鎖頭</b> 圖示 →「權限」→「位置」→ 選「<b>允許</b>」。</li><li>重新整理這個頁面再試一次。</li></ol>`;
+  const box=document.createElement('div');box.className='sheet';box.id='locHelp';
+  box.innerHTML=`<div class="sheetbox"><button class="sheetx" data-act="locHelpClose" aria-label="關閉">✕</button><h2 style="margin:0 0 6px">需要開啟定位權限</h2><p style="margin:0 0 8px">瀏覽器已拒絕這個網站使用定位，被拒絕後不會再自動詢問，請手動打開：</p>${steps}<p class="small">不想開定位也沒關係，可以在地圖上手動點選位置。</p></div>`;
+  const old=$('#locHelp');old&&old.remove();document.body.append(box);
+}
 function locateMe(){
   const o=MAPS.map;if(!o)return;
   if(!navigator.geolocation){toast('這台裝置無法定位');return}
@@ -259,7 +268,7 @@ function locateMe(){
     const ll=[p.coords.latitude,p.coords.longitude];o.m.setView(ll,18);
     if(o.me)o.me.remove();o.me=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#2f7bff',fillOpacity:1}).addTo(o.m);
     if(S.pick)toast('已移到你的位置，點地圖確認拍照地點');
-  },()=>toast('無法取得定位，請允許位置權限'),{enableHighAccuracy:true,timeout:10000,maximumAge:30000});
+  },e=>locHelp(e),{enableHighAccuracy:true,timeout:10000,maximumAge:30000});
 }
 $('#mKind').addEventListener('change',()=>{$('#mEvOnly').hidden=$('#mKind').value!=='event';$('#mPhOnly').hidden=$('#mKind').value==='event'});
 
@@ -350,7 +359,7 @@ function autoLocate(dr,btn){
   if(!navigator.geolocation){toast('這台裝置無法定位，請在地圖上選擇');return}
   if(btn)btn.disabled=true;$('#gpsBtn').textContent='定位中…';
   navigator.geolocation.getCurrentPosition(p=>{if(btn)btn.disabled=false;if(S.draft!==dr)return;dr.loc={lat:p.coords.latitude,lng:p.coords.longitude,manual:false,src:'device',acc:Math.round(p.coords.accuracy)};showDraft()},
-    ()=>{if(btn)btn.disabled=false;$('#gpsBtn').textContent='使用我現在的位置';toast('無法取得定位：請允許「位置」權限，或在地圖上選擇',4000)},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+    e=>{if(btn)btn.disabled=false;$('#gpsBtn').textContent='使用我現在的位置';locHelp(e)},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
 }
 const onFile=async e=>{
   const f=e.target.files[0];if(!f)return;$('#result').innerHTML='';
@@ -715,6 +724,7 @@ function render(){
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab]');if(t){if(S.battle)stopBattle();S.bDone=false;S.tab=t.dataset.tab;if(S.pick){S.pick=false;$('#mapfig').classList.remove('pick')}render();return}
   if(e.target.id==='sos'){$('#sos').hidden=true;return}
+  if(e.target.id==='locHelp'){e.target.remove();return}
   const at=e.target.closest('[data-at]');if(at){S.aTab=at.dataset.at;if(at.dataset.at==='sos')S.sosDraft=null;renderAdmin();if(!S.A&&!['missions','sos'].includes(S.aTab))loadAdmin();return}
   const as=e.target.closest('[data-asel]');if(as){S.aSel=as.dataset.asel;renderAdminMap();$('#amapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
   const sel=e.target.closest('[data-sel]');if(sel){S.sel=sel.dataset.sel;renderMap();$('#mapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
@@ -747,6 +757,7 @@ document.addEventListener('click',async e=>{
   if(act==='adminExit'){S.admin=false;S.view=null;render()}
   if(act==='aReload')loadAdmin();
   if(act==='locate')locateMe();
+  if(act==='locHelpClose'){const m=$('#locHelp');m&&m.remove()}
   if(act==='fitAll')fitAll($('#map'),points());
   if(act==='afitAll'&&S.A)fitAll($('#amap'),adminPoints());
   if(act==='sos'){renderSos();$('#sos').hidden=false;$('.sheetx').focus()}
