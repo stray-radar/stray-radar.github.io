@@ -678,7 +678,7 @@ function renderRecent(){
   const list=S.sightings.slice(0,12);
   if(!list.length){$('#recent').innerHTML='<div class="small">還沒有人回報。第一張照片就能完成第一個外勤任務。</div>';return}
   resolveNames(list.map(s=>s.uid));
-  $('#recent').innerHTML=list.map(s=>{const d=S.dogs.find(x=>x.id===s.dogId);return `<div class="feed">${s.thumb?`<img src="${esc(s.thumb)}" alt="">`:''}<div style="flex:1"><div><b>${esc(who(s.uid))}</b> 回報了${d?'「'+esc(d.name)+'」':'一隻狗狗'}</div><div class="small">${esc(ago(s.t))} · ${ok(s)?'<span class="good">+'+(+s.xp||0)+' 經驗</span>':s.valid?'<span class="bad">被隊友檢舉，不計分</span>':'<span class="bad">未通過</span>'}${s.manual?' · 手動選點':''}${s.verified?' · AI 已審核':''}</div></div>${ok(s)&&s.uid!==S.uid&&!(s.flags||[]).includes(S.uid)?`<button class="btn sm ghost" data-act="flag" data-id="${esc(s.id)}">檢舉</button>`:''}</div>`}).join('');
+  $('#recent').innerHTML=list.map(s=>{const d=S.dogs.find(x=>x.id===s.dogId);return `<div class="feed">${s.thumb?`<img src="${esc(s.thumb)}" alt="">`:''}<div style="flex:1"><div><b>${esc(who(s.uid))}</b> 回報了${d?'「'+esc(d.name)+'」':'一隻狗狗'}</div><div class="small">${esc(ago(s.t))} · ${ok(s)?'<span class="good">+'+(+s.xp||0)+' 經驗</span>':s.valid?'<span class="bad">被隊友檢舉，不計分</span>':'<span class="bad">未通過'+(s.reason?'：'+esc(s.reason):'')+'</span>'}${s.manual?' · 手動選點':''}${s.verified?' · AI 已審核':''}</div></div>${ok(s)&&s.uid!==S.uid&&!(s.flags||[]).includes(S.uid)?`<button class="btn sm ghost" data-act="flag" data-id="${esc(s.id)}">檢舉</button>`:''}</div>`}).join('');
 }
 
 /* ---------- names ---------- */
