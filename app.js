@@ -7,7 +7,9 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const CENTER={lat:25.0330,lng:121.5355};
+const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
+const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
+const SAMPLE_POS={'小黑':[23.5630,120.4705],'奶茶':[23.5655,120.4742],'斑斑':[23.5598,120.4724]};
 const S={code:null,group:null,dogs:[],sightings:[],upgrades:[],clears:[],walks:[],crafts:[],members:[],layout:{},isl:{scene:'island',edit:false,sel:null},drag:null,tab:'map',sel:null,pick:false,draft:null,uid:'me',names:{},mode:'loading',aiImg:false,loaded:false,view:null,readonly:false,battle:null,missions:[],signups:[],bonuses:[],contacts:null,isAdmin:false,admin:false,aTab:'map',A:null,aSel:null};
 let F=null,AIM=null,unsubs=[];
 const toast=(m,ms=2600)=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',ms)};
@@ -76,6 +78,13 @@ const store={
 const newId=()=>now().toString(36)+Math.random().toString(36).slice(2,7);
 async function write(fn){try{await fn();return true}catch(e){console.error(e);const c=e&&e.code;if(c==='permission-denied')toast('資料庫拒絕存取（permission-denied）：請確認 Firestore「規則」已發布',5000);else if(c==='resource-exhausted')toast('今天的免費額度用完了，明天再試');else if(c==='unavailable')toast('目前離線，連上網路後再試');else toast('儲存失敗，請稍後再試');return false}}
 
+const migrated={};
+function migrateSamples(c){
+  if(migrated[c])return;
+  const old=S.dogs.filter(d=>d.sample&&SAMPLE_POS[d.name]&&(+d.lat>24||+d.lat<23));
+  if(!old.length)return;migrated[c]=true;
+  for(const d of old){const [la,ln]=SAMPLE_POS[d.name];write(()=>store.patch(c,'dogs',d.id,{lat:la,lng:ln,tracker:d.tracker?{...d.tracker,lat:la,lng:ln}:null}))}
+}
 function subscribe(c){
   unsubs.forEach(f=>f());unsubs=[];S.loaded=false;
   const timer=setTimeout(()=>{if(!S.loaded)toast('資料暫時連不上，連上後會自動更新',4000)},10000);
@@ -85,7 +94,7 @@ function subscribe(c){
     const mp=q=>q.docs.map(d=>({...d.data(),id:d.id}));
     unsubs.push(F.onSnapshot(G(c),s=>{if(!s.metadata.fromCache)got();S.group=s.exists()?s.data():null;render()},err));
     unsubs.push(F.onSnapshot(F.doc(F.db,'groups',c,'island','layout'),d=>{if(S.layoutDirty)return;S.layout=d.exists()?d.data():{};if(!S.drag&&S.view==='base')renderIsland()},err));
-    for(const col of ['dogs','members','upgrades','clears','walks','crafts'])unsubs.push(F.onSnapshot(F.collection(F.db,'groups',c,col),q=>{S[col]=mp(q);render();fillDogSel()},err));
+    for(const col of ['dogs','members','upgrades','clears','walks','crafts'])unsubs.push(F.onSnapshot(F.collection(F.db,'groups',c,col),q=>{S[col]=mp(q);if(col==='dogs')migrateSamples(c);render();fillDogSel()},err));
     unsubs.push(F.onSnapshot(F.query(F.collection(F.db,'groups',c,'sightings'),F.orderBy('t','desc'),F.limit(300)),q=>{S.sightings=mp(q);render();renderRecent()},err));
   }else{
     memCb=()=>{const g=mem[c];S.group=g.info;if(!S.layoutDirty)S.layout=(g.island&&g.island.layout)||{};for(const col of ['dogs','members','upgrades','clears','walks','crafts'])S[col]=Object.entries(g[col]).map(([id,v])=>({...v,id}));S.sightings=Object.entries(g.sightings).map(([id,v])=>({...v,id})).sort((a,b)=>b.t-a.t);render();fillDogSel();renderRecent()};
@@ -107,9 +116,9 @@ async function createGroup(){
   btn.disabled=false;btn.textContent='建立隊伍並取得代碼';
   if(!okc)return;
   const demo=[
-    {name:'小黑',features:'黑色米克斯、中型、左耳缺角、紅色項圈',tracker:{id:'T-0231',lat:25.0328,lng:121.5352,offline:false},lat:25.0328,lng:121.5352},
-    {name:'奶茶',features:'淺棕色、短尾巴、胸前白毛',tracker:{id:'T-0187',lat:25.0362,lng:121.5398,offline:true,lastPing:t-5*H},lat:25.0362,lng:121.5398},
-    {name:'斑斑',features:'黑白花、腿長、很親人',tracker:null,lat:25.0301,lng:121.5410}
+    {name:'小黑',features:'黑色米克斯、中型、左耳缺角、紅色項圈',tracker:{id:'T-0231',lat:23.5630,lng:120.4705,offline:false},lat:23.5630,lng:120.4705},
+    {name:'奶茶',features:'淺棕色、短尾巴、胸前白毛',tracker:{id:'T-0187',lat:23.5655,lng:120.4742,offline:true,lastPing:t-5*H},lat:23.5655,lng:120.4742},
+    {name:'斑斑',features:'黑白花、腿長、很親人',tracker:null,lat:23.5598,lng:120.4724}
   ];
   for(const d of demo)await write(()=>store.put(code,'dogs',newId(),{...d,sample:true,createdAt:t,by:S.uid}));
   if(!F&&/mockmats/.test(location.search))await store.put(code,'walks','w0',{uid:S.uid,start:t,end:t,dist:2000,xp:0,cans:0,mats:{wood:20,stone:20,seed:20,yarn:20,bone:10,star:5}});
@@ -413,7 +422,7 @@ const pinCol=p=>p.src==='tracker'?'#2f7bff':(now()-p.t>24*H?'#8a9099':'#ff5a36')
 function getMap(el,main){
   if(!window.L){el.innerHTML='<div class="small" style="padding:16px">地圖載入失敗，請確認網路後重新整理。</div>';return null}
   const k=el.id;if(MAPS[k])return MAPS[k];
-  const m=L.map(el,{zoomControl:true,attributionControl:true}).setView([CENTER.lat,CENTER.lng],16);
+  const m=L.map(el,{zoomControl:true,attributionControl:true,maxBounds:BOUNDS,maxBoundsViscosity:1,minZoom:13}).setView([CENTER.lat,CENTER.lng],16);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(m);
   const o={m,layer:L.layerGroup().addTo(m),fitted:false,main};
   if(main)m.on('click',e=>{
@@ -560,7 +569,7 @@ const onFile=async e=>{
   if(f.type&&!/^image\//.test(f.type)){toast('這不是照片檔，請選 JPG 照片');e.target.value='';return}
   try{
     const buf=await f.arrayBuffer(),ex=readExif(buf)||{},img=await loadImg(f);
-    S.draft={hash:hashBuf(buf),thumb:shrink(img,180,.58),small:await shrink(img,640,.78,true),time:ex.time||null,loc:ex.lat!=null?{lat:ex.lat,lng:ex.lng,manual:false,src:'exif'}:null,exif:ex.lat!=null,from:e.target.id};
+    S.draft={hash:hashBuf(buf),thumb:shrink(img,180,.58),preview:shrink(img,800,.8),small:await shrink(img,640,.78,true),time:ex.time||null,loc:ex.lat!=null?{lat:ex.lat,lng:ex.lng,manual:false,src:'exif'}:null,exif:ex.lat!=null,from:e.target.id};
     showDraft();identify(S.draft);
     // 照片沒有定位標籤時：自動改用手機目前定位
     if(!S.draft.loc){
@@ -582,7 +591,7 @@ function fillDogSel(){
 $('#dogSel').addEventListener('change',()=>{$('#newName').hidden=$('#dogSel').value!=='__new';if(S.draft)S.draft.userPicked=true});
 function showDraft(){
   const d=S.draft;$('#draft').hidden=!d;if(!d)return;
-  $('#pImg').src=d.thumb;
+  $('#pImg').src=d.preview||d.thumb;
   const old=d.time&&now()-d.time>48*H;
   $('#pMeta').innerHTML=`<div class="${d.loc?'good':'bad'}">${d.loc?(d.loc.manual?'📍 已手動選擇地點':d.loc.src==='device'?'📍 手機定位'+(d.loc.acc?'（誤差約 '+d.loc.acc+' 公尺）':''):'📍 照片 GPS 標籤')+`<br><span class="small">${d.loc.lat.toFixed(5)}, ${d.loc.lng.toFixed(5)}</span>`:'照片沒有地點資訊，請按「使用我現在的位置」或在地圖上選擇'}</div>
   <div class="${old?'bad':''}">拍攝時間：${d.time?esc(new Date(d.time).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))+(old?'（較舊的照片，會依拍攝時間登記）':''):'未知'}</div>
@@ -669,7 +678,8 @@ async function submit(){
     if(!ok){btn.disabled=false;btn.textContent='送出回報';return}
   }
   btn.disabled=false;btn.textContent='送出回報';
-  $('#result').innerHTML=valid?`<div class="result y"><div class="reward">任務完成 +${xp} 經驗 · +${bones} 罐頭${walkX?' <span class="x2">散步 ×2</span>':''}</div><div>${mis&&!mis.__dup?'<b>任務「'+esc(mis.title)+'」完成！</b> ':''}${dog?'守護犬「'+esc(dog.name)+'」卡片升級！':''}${capped?'今日已達 10 次滿額獎勵，之後獎勵減半。':''}回報成功${dog?'，已更新「'+esc(dog.name)+'」的位置':newDog?'，已登記新狗狗':''}。${bonus?'<b>定位器斷線中，你的照片幫牠補上了位置！</b>':''}${ai&&ai.looks?'<br><span class="small" style="color:#444">AI：'+esc(ai.looks)+'</span>':''}${!ai?'<br><span class="small" style="color:#444">未經 AI 審核</span>':''}</div></div>`:`<div class="result n"><div class="reward">沒有通過</div><div>${esc(reason)}</div></div>`;
+  const shot=(d.preview||d.thumb)?`<img class="rimg" src="${esc(d.preview||d.thumb)}" alt="這次回報的照片">`:'';
+  $('#result').innerHTML=valid?`<div class="result y">${shot}<div class="reward">任務完成 +${xp} 經驗 · +${bones} 罐頭${walkX?' <span class="x2">散步 ×2</span>':''}</div><div>${mis&&!mis.__dup?'<b>任務「'+esc(mis.title)+'」完成！</b> ':''}${dog?'守護犬「'+esc(dog.name)+'」卡片升級！':''}${capped?'今日已達 10 次滿額獎勵，之後獎勵減半。':''}回報成功${dog?'，已更新「'+esc(dog.name)+'」的位置':newDog?'，已登記新狗狗':''}。${bonus?'<b>定位器斷線中，你的照片幫牠補上了位置！</b>':''}${ai&&ai.looks?'<br><span class="small" style="color:#444">AI：'+esc(ai.looks)+'</span>':''}${!ai?'<br><span class="small" style="color:#444">未經 AI 審核</span>':''}</div></div>`:`<div class="result n">${shot}<div class="reward">沒有通過</div><div>${esc(reason)}</div></div>`;
   if(walkX){S.walk.reports=(S.walk.reports||0)+1;addMat(S.walk,'bone');toast('散步回報獎勵：撿到 🦴 骨頭！',3000);saveWalk();renderWalk()}
   S.draft=null;$('#draft').hidden=true;$('#confirm').checked=false;$('#newName').value='';
 }
