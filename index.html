@@ -81,6 +81,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 .sos a{margin-top:auto;font-weight:700;color:#b23a2a;text-decoration:none;min-height:40px;display:flex;align-items:center}
 .aid{margin-top:14px;background:var(--bg);border-radius:14px;padding:10px 14px}.aid summary{font-weight:700;cursor:pointer;min-height:36px;display:flex;align-items:center}.aid li{margin:6px 0}
 .sosrow{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:6px;margin:8px 0}.sosrow input{min-height:42px}.sosrow .d{grid-column:1/3}
+.aibox{background:light-dark(#eef4ff,#1b2433);border-radius:14px;padding:12px 14px;margin:8px 0;font-size:15px;line-height:1.6}
 .adminchip{border:0;cursor:pointer;background:var(--ink);color:var(--bg);font-weight:700}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
 .tabs div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:560px}
@@ -195,6 +196,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
   <p class="small" id="locTip">定位順序：照片自帶的定位標籤 → 手機目前位置 → 地圖手動點選。拍照前請確認相機有開「位置標籤／定位」。</p>
   <div id="draft" hidden>
     <div class="card prev"><img id="pImg" alt="回報照片預覽"><div class="meta" id="pMeta"></div></div>
+    <div id="aiBox" aria-live="polite"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" data-act="gps" id="gpsBtn">使用我現在的位置</button><button class="btn ghost sm" data-act="pick" id="pickBtn">在地圖上選擇地點</button></div>
     <label class="f" for="dogSel">這是哪一隻？</label>
     <select id="dogSel"></select>
@@ -270,6 +272,6 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="firebase-config.js?v=19"></script>
-<script src="app.js?v=19"></script>
+<script src="firebase-config.js?v=20"></script>
+<script src="app.js?v=20"></script>
 </body></html>

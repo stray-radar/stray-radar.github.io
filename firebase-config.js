@@ -12,6 +12,7 @@ window.FIREBASE_CONFIG = {
 // ② （進階、可選）AI 照片審核：在 Firebase 主控台啟用 AI Logic（Gemini Developer API）與 App Check 後，把 enabled 改成 true。
 // model 名稱請以 Firebase AI Logic 文件「支援的模型」清單為準。
 window.AI_REVIEW = {
-  enabled: false,
-  model: "gemini-3-flash-preview"
+  enabled: true,
+  // 依序嘗試，第一個可用的就會被使用（模型名稱可能隨 Google 更新而改變）
+  models: ["gemini-3-flash", "gemini-3-flash-preview", "gemini-2.5-flash"]
 };

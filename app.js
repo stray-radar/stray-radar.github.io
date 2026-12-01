@@ -367,7 +367,7 @@ const onFile=async e=>{
   try{
     const buf=await f.arrayBuffer(),ex=readExif(buf)||{},img=await loadImg(f);
     S.draft={hash:hashBuf(buf),thumb:shrink(img,180,.58),small:await shrink(img,640,.78,true),time:ex.time||null,loc:ex.lat!=null?{lat:ex.lat,lng:ex.lng,manual:false,src:'exif'}:null,exif:ex.lat!=null,from:e.target.id};
-    showDraft();
+    showDraft();identify(S.draft);
     // 照片沒有定位標籤時：自動改用手機目前定位
     if(!S.draft.loc){
       toast(e.target.id==='cam'?'已使用手機目前位置（剛拍的照片，位置就是現場）':isIOS?'這張照片沒有定位標籤（可能被移除，或相機沒開定位），先改用手機目前位置':'這張照片沒有定位標籤（可能相機沒開「位置標籤」，或從相簿選時被移除），先改用手機目前位置',6000);
@@ -379,37 +379,77 @@ const onFile=async e=>{
 $('#file2').addEventListener('change',onFile);$('#cam').addEventListener('change',onFile);
 function fillDogSel(){
   const sel=$('#dogSel'),cur=sel.value;
-  const opts=(AIM?[['__auto','讓 AI 判斷是哪一隻']]:[]).concat(S.dogs.map(d=>[d.id,d.name]),[['__new','新狗狗（第一次見到）'],['__none','不確定']]);
+  const opts=[].concat(S.dogs.map(d=>[d.id,d.name]),[['__new','新狗狗（第一次見到）'],['__none','不確定']]);
   sel.innerHTML=opts.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('');
   if(opts.some(o=>o[0]===cur))sel.value=cur;
   $('#newName').hidden=sel.value!=='__new';
-  $('#confirmRow').hidden=!!AIM;
+  $('#confirmRow').hidden=!!(S.draft&&S.draft.aiState==='done'&&S.draft.ai);
 }
-$('#dogSel').addEventListener('change',()=>{$('#newName').hidden=$('#dogSel').value!=='__new'});
+$('#dogSel').addEventListener('change',()=>{$('#newName').hidden=$('#dogSel').value!=='__new';if(S.draft)S.draft.userPicked=true});
 function showDraft(){
   const d=S.draft;$('#draft').hidden=!d;if(!d)return;
   $('#pImg').src=d.thumb;
   const old=d.time&&now()-d.time>48*H;
   $('#pMeta').innerHTML=`<div class="${d.loc?'good':'bad'}">${d.loc?(d.loc.manual?'📍 已手動選擇地點':d.loc.src==='device'?'📍 手機定位'+(d.loc.acc?'（誤差約 '+d.loc.acc+' 公尺）':''):'📍 照片 GPS 標籤')+`<br><span class="small">${d.loc.lat.toFixed(5)}, ${d.loc.lng.toFixed(5)}</span>`:'照片沒有地點資訊，請按「使用我現在的位置」或在地圖上選擇'}</div>
   <div class="${old?'bad':''}">拍攝時間：${d.time?esc(new Date(d.time).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))+(old?'（超過 48 小時）':''):'未知'}</div>
-  <div class="small">${AIM?'送出後由 AI 確認照片中有狗狗並比對是哪一隻':'請勾選確認照片中有狗狗；不實回報會被隊友檢舉'}</div>`;
+  <div class="small">${AIM?'AI 會自動辨識特徵並幫你選是哪一隻':'請勾選確認照片中有狗狗；不實回報會被隊友檢舉'}</div>`;
   $('#pickBtn').textContent=d.loc?'改在地圖上選擇地點':'在地圖上選擇地點';$('#gpsBtn').hidden=!!(d.loc&&!d.loc.manual);$('#gpsBtn').textContent='使用我現在的位置';
-  fillDogSel();
+  fillDogSel();renderAi();
+}
+// AI 智慧辨識：選完照片就開始，辨識特徵並比對是哪一隻
+async function aiCall(prompt,blob){
+  const b64=await new Promise((ok2,no)=>{const fr=new FileReader();fr.onload=()=>ok2(String(fr.result).split(',')[1]);fr.onerror=no;fr.readAsDataURL(blob)});
+  let last;
+  for(let k=AIM.i;k<AIM.names.length;k++){
+    try{const res=await AIM.get(k).generateContent([prompt,{inlineData:{data:b64,mimeType:'image/jpeg'}}]);AIM.i=k;return res.response.text()}
+    catch(e){last=e;const m=String(e&&e.message||'');if(!/not found|404|unsupported|is not supported|deprecated/i.test(m))break}
+  }
+  throw last;
+}
+function identify(dr){
+  if(!AIM)return;
+  const list=S.dogs.slice(0,40).map(x=>({id:x.id,name:x.name,features:x.features||''}));
+  const prompt=`你是流浪狗辨識助手。請看照片：
+1. 判斷是否為實際拍攝、清楚拍到至少一隻狗（不是螢幕翻拍、玩偶或插畫）。
+2. 用 25 字內描述這隻狗的外觀特徵（毛色、花紋、體型、耳朵尾巴、項圈或明顯記號）。
+3. 和已登記的狗狗清單比對外觀，選出最可能是同一隻的 id；沒有夠像的就填 null。
+4. 如果是新狗狗，給一個 2-3 字、好記的暱稱建議（例如 小黃、黑糖）。
+已登記狗狗：${JSON.stringify(list)}
+只回覆 JSON：{"isDog":true或false,"confidence":0到1,"features":"外觀特徵","matchId":"id或null","matchConfidence":0到1,"suggestName":"暱稱","reason":"一句話"}`;
+  dr.aiState='busy';renderAi();
+  dr.aiP=aiCall(prompt,dr.small).then(t=>{const m=t.match(/\{[\s\S]*\}/);const v=m?JSON.parse(m[0]):null;return v&&typeof v==='object'?v:null}).catch(e=>{console.warn('AI',e);return null});
+  dr.aiP.then(v=>{
+    if(S.draft!==dr)return;
+    dr.ai=v;dr.aiState=v?'done':'fail';
+    if(v&&v.isDog){
+      const hit=S.dogs.find(x=>x.id===v.matchId);
+      const sel=$('#dogSel');
+      if(!dr.userPicked){
+        if(hit&&(+v.matchConfidence||0)>=.55)sel.value=hit.id;
+        else{sel.value='__new';$('#newName').value=$('#newName').value||String(v.suggestName||'').slice(0,12)}
+        $('#newName').hidden=sel.value!=='__new';
+      }
+    }
+    renderAi();
+  });
+}
+function renderAi(){
+  const d=S.draft,box=$('#aiBox');if(!box)return;
+  if(!d||!AIM){box.innerHTML='';return}
+  const v=d.ai;
+  box.innerHTML=d.aiState==='busy'?'<div class="aibox">🤖 AI 正在辨識狗狗特徵…</div>'
+    :d.aiState==='fail'?'<div class="aibox small">AI 辨識暫時無法使用，請手動選擇是哪一隻，並勾選確認照片中有狗狗。</div>'
+    :!v?'':!v.isDog?`<div class="aibox bad">🤖 AI 沒有在照片中看到狗狗${v.reason?'：'+esc(v.reason):''}</div>`
+    :(()=>{const hit=S.dogs.find(x=>x.id===v.matchId),mc=Math.round((+v.matchConfidence||0)*100);
+      return `<div class="aibox">🤖 <b>AI 辨識</b>：${esc(v.features||'')}<br>${hit&&mc>=55?`最像已登記的「<b>${esc(hit.name)}</b>」（相似度 ${mc}%），已幫你選好`:`看起來是<b>新狗狗</b>${v.suggestName?'，建議暱稱「'+esc(v.suggestName)+'」':''}`}<div class="small">不對的話，直接在下方改選就好。</div></div>`})();
+  $('#confirmRow').hidden=d.aiState==='done'&&!!v;
 }
 async function submit(){
   const d=S.draft;if(!d)return;
   if(!d.loc){toast('需要地點：請在地圖上選擇');return}
   const btn=$('#subBtn');btn.disabled=true;btn.textContent='審核中…';
   let ai=null;
-  if(AIM){
-    const list=S.dogs.slice(0,30).map(x=>({id:x.id,name:x.name,features:x.features||''}));
-    const prompt=`你是流浪狗回報 App 的照片審核員。請看附上的照片，判斷它是否為實際拍攝、而且清楚拍到至少一隻狗（不是螢幕翻拍、不是玩偶或插畫）。再和已登記的狗狗清單比對外觀，找出最可能是哪一隻；沒有把握就填 null。\n已登記狗狗：${JSON.stringify(list)}\n只回覆 JSON：{"isDog":true或false,"confidence":0到1,"looks":"20字內描述照片中狗的外觀","matchId":"清單中的id或null","reason":"一句話理由"}`;
-    try{const b64=await new Promise((ok2,no)=>{const fr=new FileReader();fr.onload=()=>ok2(String(fr.result).split(',')[1]);fr.onerror=no;fr.readAsDataURL(d.small)});
-      const res=await AIM.generateContent([prompt,{inlineData:{data:b64,mimeType:'image/jpeg'}}]);
-      const txt=res.response.text(),m=txt.match(/\{[\s\S]*\}/);ai=m?JSON.parse(m[0]):null}
-    catch(e){console.error(e);ai=null;toast('AI 審核暫時不可用，改用手動確認')}
-    if(ai&&typeof ai!=='object')ai=null;
-  }
+  if(d.aiP){btn.textContent='等待 AI 辨識…';ai=await d.aiP;if(ai&&!ai.looks)ai.looks=ai.features}
   let valid=true,reason='',dogId=$('#dogSel').value,newDog=false,bonus=false;
   const dup=S.sightings.some(s=>s.hash===d.hash);
   if(dup){valid=false;reason='這張照片已經回報過了'}
@@ -808,10 +848,11 @@ render();
       const user=auth.currentUser||(await Au.signInAnonymously(auth)).user;
       AU=Au;AUTH=auth;
       S.uid=user.uid;F={...Fs,db};
-      if(window.AI_REVIEW&&window.AI_REVIEW.enabled){try{const Ai=await import(B+'firebase-ai.js');AIM=Ai.getGenerativeModel(Ai.getAI(app,{backend:new Ai.GoogleAIBackend()}),{model:window.AI_REVIEW.model})}catch(e){console.error(e);AIM=null}}
+      if(window.AI_REVIEW&&window.AI_REVIEW.enabled){try{const Ai=await import(B+'firebase-ai.js');const ai=Ai.getAI(app,{backend:new Ai.GoogleAIBackend()});const names=[].concat(window.AI_REVIEW.models||window.AI_REVIEW.model||[]);AIM={names,i:0,get:k=>Ai.getGenerativeModel(ai,{model:names[k]})}}catch(e){console.error(e);AIM=null}}
     }catch(e){console.error(e);F=null;S.fbErr=(e&&(e.code||e.message))||'unknown';toast('Firebase 連線失敗：'+S.fbErr,8000)}
   }
   S.mode=F?'live':'demo';
+  if(!F&&/[?&]mockai/.test(location.search))AIM={names:['mock'],i:0,get:()=>({generateContent:async()=>{await new Promise(r=>setTimeout(r,400));return {response:{text:()=>window.__aiReply||'{}'}}}})};
   await checkAdmin();
   subGlobal();
   let after='';try{after=sessionStorage.getItem('lr_after')||'';sessionStorage.removeItem('lr_after')}catch{}
