@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ff5a36">
 <meta name="description" content="一起追蹤、守護街上的流浪狗：定位器即時位置、拍照回報、隊伍守護基地。">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -26,13 +27,16 @@ h1,h2,h3,.disp{font-family:Huninn,"Noto Sans TC",sans-serif;font-weight:400;line
 .app{max-width:560px;margin:0 auto;min-height:100vh;padding-bottom:88px}
 header{position:sticky;top:0;padding-top:max(12px,env(safe-area-inset-top))!important;z-index:5;background:var(--bg);display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
 .logo{width:34px;height:34px;flex:none}
-header h1{font-size:22px;flex:1}
+header h1{font-size:22px;flex:1;white-space:nowrap}
 .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:4px 10px;border-radius:99px;background:var(--card);color:var(--mut);white-space:nowrap}
 .chip b{color:var(--ink);letter-spacing:.06em}
 .view{display:none;padding:16px}.view.on{display:block}
 .fig{position:relative;height:min(62vh,420px);border-radius:18px;overflow:hidden;background:var(--map)}
+.lmap{position:absolute;inset:0;z-index:0}.mapbtns{position:absolute;right:10px;bottom:24px;z-index:500;display:flex;flex-direction:column;gap:6px}.mbtn{font:700 13px "Noto Sans TC",sans-serif;min-height:38px;padding:0 12px;border-radius:10px;border:0;background:#fff;color:#15171a;box-shadow:0 1px 4px #0004;cursor:pointer}
+.dpin{background:none;border:0;position:relative}.dpb{position:absolute;left:3px;top:0;width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:grid;place-items:center;color:#fff;font:15px Huninn,"Noto Sans TC",sans-serif;border:2px solid #fff;box-shadow:0 2px 5px #0005}.dpb>span{transform:rotate(45deg)}.dpin.sel .dpb{border:3px solid #15171a}.dpl{position:absolute;left:50%;top:44px;transform:translateX(-50%);font:600 12px "Noto Sans TC",sans-serif;color:#15171a;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;white-space:nowrap}
+.sostab{color:#b23a2a!important}.sostab.on svg{color:#b23a2a!important}.sospage{max-width:560px}
 .fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}
-.pickbar{position:absolute;left:10px;right:10px;top:10px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;font-size:15px;display:none;justify-content:space-between;gap:8px;align-items:center}
+.pickbar{z-index:600;position:absolute;left:10px;right:10px;top:10px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;font-size:15px;display:none;justify-content:space-between;gap:8px;align-items:center}
 .pick .pickbar{display:flex}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin:10px 2px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
@@ -79,7 +83,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 .sosrow{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:6px;margin:8px 0}.sosrow input{min-height:42px}.sosrow .d{grid-column:1/3}
 .adminchip{border:0;cursor:pointer;background:var(--ink);color:var(--bg);font-weight:700}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
-.tabs div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:560px}
+.tabs div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%;max-width:560px}
 .tabs button{font:500 13px "Noto Sans TC",sans-serif;color:var(--mut);background:none;border:0;padding:8px 0 10px;display:grid;justify-items:center;gap:2px;cursor:pointer;min-height:58px}
 .tabs button svg{width:26px;height:26px}
 .tabs button.on{color:var(--ink)}.tabs button.on svg{color:var(--co)}
@@ -157,14 +161,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 </section>
 
 <section class="view" id="v-map">
-  <div class="fig" id="mapfig"><svg id="map" role="img" aria-label="狗狗位置地圖"></svg>
+  <div class="fig" id="mapfig"><div id="map" class="lmap" role="region" aria-label="狗狗位置地圖"></div>
+    <div class="mapbtns"><button class="mbtn" data-act="locate" aria-label="移到我的位置">◎ 我的位置</button><button class="mbtn" data-act="fitAll">看全部</button></div>
     <div class="pickbar"><span>點地圖選擇拍照地點</span><button class="btn sm ghost" data-act="cancelPick">取消</button></div>
   </div>
   <div class="legend">
     <span><i class="dot" style="background:var(--sky)"></i>定位器即時</span>
     <span><i class="dot" style="background:var(--co)"></i>照片回報位置</span>
     <span><i class="dot" style="background:var(--off)"></i>位置過舊</span>
-    <span>示意底圖，可點連結開 Google 地圖</span>
+    <span>可縮放的街道地圖，點狗狗看詳情</span>
   </div>
   <div id="detail"></div>
   <div class="row"><h2>狗狗名冊</h2><button class="btn sm ghost" data-act="toggleAdd">＋ 登記狗狗</button></div>
@@ -203,12 +208,13 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 
 <section class="view" id="v-base"></section>
 <section class="view" id="v-team"></section>
+<section class="view" id="v-sos"></section>
 <section class="view" id="v-admin">
   <div class="row" style="margin-bottom:10px"><h2 style="margin:0">管理後台</h2><button class="btn sm ghost" data-act="adminExit">回到遊戲</button></div>
   <div class="atabs" id="atabs"><button data-at="map">動物位置</button><button data-at="usage">隊伍與使用者</button><button data-at="missions">任務與活動</button><button data-at="sos">緊急電話</button></div>
   <div class="row small" style="margin-bottom:8px"><span id="aStamp">尚未載入</span><button class="btn sm ghost" data-act="aReload">重新整理</button></div>
   <div id="a-map" hidden>
-    <div class="fig" id="amapfig"><svg id="amap" role="img" aria-label="所有隊伍的狗狗位置"></svg></div>
+    <div class="fig" id="amapfig"><div id="amap" class="lmap" role="region" aria-label="所有隊伍的狗狗位置"></div><div class="mapbtns"><button class="mbtn" data-act="afitAll">看全部</button></div></div>
     <div class="legend"><span><i class="dot" style="background:var(--sky)"></i>定位器即時</span><span><i class="dot" style="background:var(--co)"></i>24 小時內照片</span><span><i class="dot" style="background:var(--off)"></i>超過 24 小時未更新</span></div>
     <div id="aDetail"></div><h2>全部動物</h2><div id="aDogs"></div>
   </div>
@@ -238,9 +244,10 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 
 <nav class="tabs" id="tabs" hidden><div>
   <button data-tab="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-5"/></svg>雷達</button>
-  <button data-tab="report" class="cam"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg></span><span style="color:var(--mut)">回報</span></button>
   <button data-tab="base"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V9l8-5 8 5v11z"/><path d="M9 20v-6h6v6"/></svg>基地</button>
+  <button data-tab="report" class="cam"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg></span><span style="color:var(--mut)">回報</span></button>
   <button data-tab="team"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="9" r="3.5"/><circle cx="17" cy="10" r="2.5"/><path d="M3 20c0-3.5 3-6 6-6s6 2.5 6 6M15 15c3 0 6 2 6 5"/></svg>隊伍</button>
+  <button data-tab="sos" class="sostab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg>緊急</button>
 </div></nav>
 </div>
 <div class="toast" id="toast"></div>
@@ -262,6 +269,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
   </div>
 </div>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="firebase-config.js"></script>
 <script src="app.js"></script>
 </body></html>

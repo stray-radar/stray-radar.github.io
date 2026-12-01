@@ -35,6 +35,16 @@ const telOf=p=>String(p||'').replace(/[^\d+#*]/g,'');
 function renderSos(){
   $('#sosList').innerHTML=contacts().map(c=>`<div class="sos"><b>${esc(c.name)}</b><span class="ph">${esc(c.phone)}</span>${c.desc?`<span class="small">${esc(c.desc)}</span>`:''}<a href="tel:${esc(telOf(c.phone))}">點此撥號 ›</a></div>`).join('');
 }
+const AID=`<details class="aid" open><summary>被抓傷、咬傷後怎麼做？</summary><ol>
+  <li>先離開現場到安全處，不要追打或靠近那隻狗。</li>
+  <li>立刻用肥皂和大量流動清水沖洗傷口至少 15 分鐘，再用優碘等消毒。</li>
+  <li>盡快就醫，告訴醫師是被動物咬傷或抓傷，由醫師評估是否需要破傷風或狂犬病相關處置。</li>
+  <li>記下時間、地點和狗的外觀，方便醫師與動保單位追蹤；可撥 1959 通報。</li>
+  <li>大量出血、傷口很深或無法自行就醫，請直接撥 119。</li></ol></details>`;
+function renderSosView(){
+  $('#v-sos').innerHTML=`<div class="sospage"><h2 style="margin:4px 0 6px;color:#b23a2a">＋ 緊急求助</h2><p style="margin:0 0 12px">正在被追咬或有人受傷，請先到安全的地方，再直接打電話求助。</p>
+  <div class="sosgrid">${contacts().map(c=>`<div class="sos"><b>${esc(c.name)}</b><span class="ph">${esc(c.phone)}</span>${c.desc?`<span class="small">${esc(c.desc)}</span>`:''}<a href="tel:${esc(telOf(c.phone))}">點此撥號 ›</a></div>`).join('')}</div>${AID}</div>`;
+}
 function renderSosEdit(){
   const list=S.sosDraft||(S.sosDraft=contacts().map(c=>({...c})));
   $('#sosEdit').innerHTML=list.map((c,i)=>`<div class="sosrow"><input data-sos="${i}" data-k="name" value="${esc(c.name)}" placeholder="單位名稱" aria-label="單位名稱"><input data-sos="${i}" data-k="phone" value="${esc(c.phone)}" placeholder="電話" inputmode="tel" aria-label="電話"><button class="btn sm ghost bad" data-act="sosDel" data-i="${i}" aria-label="刪除">刪除</button><input class="d" data-sos="${i}" data-k="desc" value="${esc(c.desc||'')}" placeholder="說明（例：校內追咬 · 24 小時）" aria-label="說明"></div>`).join('')||'<p class="small">名單是空的，玩家會看到預設的 1959、119、110。</p>';
@@ -46,7 +56,7 @@ function subGlobal(){
     const err=e=>console.warn(e),mp=q=>q.docs.map(d=>({...d.data(),id:d.id}));
     F.onSnapshot(F.collection(F.db,'missions'),q=>set('missions',mp(q)),err);
     F.onSnapshot(F.collection(F.db,'signups'),q=>set('signups',mp(q)),err);
-    F.onSnapshot(F.doc(F.db,'config','contacts'),d=>{S.contacts=d.exists()&&Array.isArray(d.data().items)?d.data().items:null;if(!$('#sos').hidden)renderSos()},err);
+    F.onSnapshot(F.doc(F.db,'config','contacts'),d=>{S.contacts=d.exists()&&Array.isArray(d.data().items)?d.data().items:null;if(!$('#sos').hidden)renderSos();if(S.view==='sos')renderSosView()},err);
   }else{gCb=()=>{const g=mem.$g;S.missions=Object.entries(g.missions).map(([id,v])=>({...v,id}));S.signups=Object.entries(g.signups).map(([id,v])=>({...v,id}));S.bonuses=Object.values(g.bonuses).filter(b=>b.code===S.code);set('missions',S.missions)};gCb()}
 }
 let bonusUnsub=null;
@@ -205,47 +215,52 @@ function points(){
   for(const s of S.sightings)if(ok(s)&&!s.dogId&&s.lat!=null&&s.t>wk)pts.push({lat:s.lat,lng:s.lng,t:s.t,src:'stray',s});
   return pts;
 }
-function drawMap(svg=$('#map'),pts=points(),main=true){
-  const W=svg.clientWidth,Ht=svg.clientHeight;if(!W||!Ht)return;
-  let la=pts.map(p=>p.lat),ln=pts.map(p=>p.lng);if(!la.length){la=[CENTER.lat];ln=[CENTER.lng]}
-  let cLat=(Math.min(...la)+Math.max(...la))/2,cLng=(Math.min(...ln)+Math.max(...ln))/2;
-  const k=Math.cos(cLat*Math.PI/180);
-  let sLat=Math.max(.006,(Math.max(...la)-Math.min(...la))*1.4),sLng=Math.max(.006,(Math.max(...ln)-Math.min(...ln))*1.4);
-  if(sLng*k/W>sLat/Ht)sLat=sLng*k*Ht/W;else sLng=sLat*W/Ht/k;
-  cLat+=sLat*.05;
-  if(main)proj={cLat,cLng,sLat,sLng,W,H:Ht};
-  const X=lng=>(lng-cLng)/sLng*W+W/2,Y=lat=>(cLat-lat)/sLat*Ht+Ht/2;
-  let g='';
-  const step=.0015;
-  for(let v=Math.floor((cLng-sLng)/step)*step;v<cLng+sLng;v+=step){const x=X(v),main=Math.round(v/step)%4===0;g+=`<line x1="${x}" y1="0" x2="${x}" y2="${Ht}" stroke="var(--road)" stroke-width="${main?9:4}"/>`}
-  for(let v=Math.floor((cLat-sLat)/step)*step;v<cLat+sLat;v+=step){const y=Y(v),main=Math.round(v/step)%4===0;g+=`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="var(--road)" stroke-width="${main?9:4}"/>`}
-  const pk={x:X(121.5355),y:Y(25.0315)};
-  g=`<rect width="${W}" height="${Ht}" fill="var(--map)"/><path d="M${-20} ${Ht*.82} C ${W*.3} ${Ht*.7}, ${W*.55} ${Ht*1.02}, ${W+20} ${Ht*.86}" stroke="var(--water)" stroke-width="26" fill="none"/>`+g+`<rect x="${pk.x-60}" y="${pk.y-34}" width="120" height="68" rx="22" fill="var(--park)"/>`;
-  const col=p=>p.src==='tracker'?'var(--sky)':(now()-p.t>24*H?'var(--off)':'var(--co)');
-  for(const p of pts.filter(p=>p.src==='stray'))g+=`<circle cx="${X(p.lng)}" cy="${Y(p.lat)}" r="6" fill="var(--co)" opacity=".55"/>`;
-  for(const p of pts.filter(p=>p.dog)){
-    const x=X(p.lng),y=Y(p.lat),sel=(main?S.sel:S.aSel)===p.key;
-    g+=`<g data-dog="${esc(p.key)}" style="cursor:pointer">${p.src==='tracker'?`<circle cx="${x}" cy="${y}" r="22" fill="var(--sky)" opacity=".18"/>`:''}
-    <path d="M${x} ${y}c-9-12-16-18-16-27a16 16 0 0 1 32 0c0 9-7 15-16 27z" fill="${col(p)}" stroke="${sel?'var(--ink)':'#fff'}" stroke-width="${sel?3:2}"/>
-    <text x="${x}" y="${y-22}" text-anchor="middle" font-size="14" fill="#fff" font-family="Huninn,sans-serif">${esc((p.dog.name||'?').slice(0,1))}</text>
-    <text x="${x}" y="${y+16}" text-anchor="middle" font-size="12" fill="var(--ink)" stroke="var(--map)" stroke-width="3" paint-order="stroke">${esc(p.dog.name)}</text></g>`;
-  }
-  if(main&&S.draft&&S.draft.loc){const x=X(S.draft.loc.lng),y=Y(S.draft.loc.lat);g+=`<circle cx="${x}" cy="${y}" r="9" fill="none" stroke="var(--ink)" stroke-width="3"/><circle cx="${x}" cy="${y}" r="3" fill="var(--ink)"/>`}
-  svg.innerHTML=g;
+const MAPS={};
+const pinCol=p=>p.src==='tracker'?'#2f7bff':(now()-p.t>24*H?'#8a9099':'#ff5a36');
+function getMap(el,main){
+  if(!window.L){el.innerHTML='<div class="small" style="padding:16px">地圖載入失敗，請確認網路後重新整理。</div>';return null}
+  const k=el.id;if(MAPS[k])return MAPS[k];
+  const m=L.map(el,{zoomControl:true,attributionControl:true}).setView([CENTER.lat,CENTER.lng],16);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(m);
+  const o={m,layer:L.layerGroup().addTo(m),fitted:false,main};
+  if(main)m.on('click',e=>{
+    if(!S.pick||!S.draft)return;
+    S.draft.loc={lat:e.latlng.lat,lng:e.latlng.lng,manual:true};
+    S.pick=false;$('#mapfig').classList.remove('pick');S.tab='report';render();showDraft();
+  });
+  MAPS[k]=o;return o;
 }
-const mapRO=new ResizeObserver(()=>{if(S.view==='map')drawMap()});mapRO.observe($('#mapfig'));
-$('#amap').addEventListener('click',e=>{const g=e.target.closest('[data-dog]');if(g){S.aSel=g.dataset.dog;renderAdminMap()}});
-$('#mKind').addEventListener('change',()=>{$('#mEvOnly').hidden=$('#mKind').value!=='event';$('#mPhOnly').hidden=$('#mKind').value==='event'});
-const amapRO=new ResizeObserver(()=>{if(S.view==='admin'&&S.aTab==='map'&&S.A)renderAdminMap()});amapRO.observe($('#amapfig'));
-$('#map').addEventListener('click',e=>{
-  const svg=$('#map'),r=svg.getBoundingClientRect();
-  if(S.pick&&proj){
-    const x=e.clientX-r.left,y=e.clientY-r.top;
-    S.draft.loc={lat:proj.cLat-(y-proj.H/2)/proj.H*proj.sLat,lng:proj.cLng+(x-proj.W/2)/proj.W*proj.sLng,manual:true};
-    S.pick=false;$('#mapfig').classList.remove('pick');S.tab='report';render();showDraft();return;
+function drawMap(el=$('#map'),pts=points(),main=true){
+  const o=getMap(el,main);if(!o)return;
+  const {m,layer}=o;
+  setTimeout(()=>m.invalidateSize(),0);
+  layer.clearLayers();
+  const selKey=main?S.sel:S.aSel,ll=[];
+  for(const p of pts.filter(p=>p.src==='stray')){L.circleMarker([p.lat,p.lng],{radius:7,color:'#fff',weight:2,fillColor:'#ff5a36',fillOpacity:.6}).addTo(layer);ll.push([p.lat,p.lng])}
+  for(const p of pts.filter(p=>p.dog)){
+    const sel=selKey===p.key,c=pinCol(p),nm=String(p.dog.name||'?');
+    if(p.src==='tracker')L.circle([p.lat,p.lng],{radius:25,stroke:false,fillColor:'#2f7bff',fillOpacity:.15}).addTo(layer);
+    const icon=L.divIcon({className:'dpin'+(sel?' sel':''),iconSize:[40,44],iconAnchor:[20,42],html:`<div class="dpb" style="background:${c}"><span>${esc(nm.slice(0,1))}</span></div><div class="dpl">${esc(nm)}</div>`});
+    L.marker([p.lat,p.lng],{icon,zIndexOffset:sel?1000:0,keyboard:true,title:nm}).on('click',()=>{if(main){if(S.pick)return;S.sel=p.key;renderMap()}else{S.aSel=p.key;renderAdminMap()}}).addTo(layer);
+    ll.push([p.lat,p.lng]);
   }
-  const g=e.target.closest('[data-dog]');if(g){S.sel=g.dataset.dog;renderMap()}
-});
+  if(main&&S.draft&&S.draft.loc){L.circleMarker([S.draft.loc.lat,S.draft.loc.lng],{radius:9,color:'#15171a',weight:3,fillColor:'#fff',fillOpacity:.9}).addTo(layer);if(S.pick)m.setView([S.draft.loc.lat,S.draft.loc.lng],Math.max(m.getZoom(),17))}
+  const sp=pts.find(p=>p.key===selKey);
+  if(sp&&o.lastSel!==selKey){m.setView([sp.lat,sp.lng],Math.max(m.getZoom(),17))}
+  o.lastSel=selKey;
+  if(!o.fitted&&ll.length){o.fitted=true;if(ll.length===1)m.setView(ll[0],17);else m.fitBounds(ll,{padding:[40,40],maxZoom:17})}
+}
+function fitAll(el,pts){const o=MAPS[el.id];if(!o)return;const ll=pts.map(p=>[p.lat,p.lng]);if(ll.length)o.m.fitBounds(ll,{padding:[40,40],maxZoom:17})}
+function locateMe(){
+  const o=MAPS.map;if(!o)return;
+  if(!navigator.geolocation){toast('這台裝置無法定位');return}
+  navigator.geolocation.getCurrentPosition(p=>{
+    const ll=[p.coords.latitude,p.coords.longitude];o.m.setView(ll,18);
+    if(o.me)o.me.remove();o.me=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#2f7bff',fillOpacity:1}).addTo(o.m);
+    if(S.pick)toast('已移到你的位置，點地圖確認拍照地點');
+  },()=>toast('無法取得定位，請允許位置權限'),{enableHighAccuracy:true,timeout:10000,maximumAge:30000});
+}
+$('#mKind').addEventListener('change',()=>{$('#mEvOnly').hidden=$('#mKind').value!=='event';$('#mPhOnly').hidden=$('#mKind').value==='event'});
 
 const gmap=(lat,lng)=>`https://www.google.com/maps?q=${(+lat).toFixed(6)},${(+lng).toFixed(6)}`;
 function srcText(p){if(!p)return '尚無位置';if(p.src==='tracker')return '定位器即時 · '+ago(p.t);if(p.src==='photo')return '照片回報 · '+ago(p.t);return '登記位置 · '+ago(p.t)}
@@ -645,6 +660,8 @@ function render(){
   if(v==='map')renderMap();
   if(v==='base')renderBase();
   if(v==='team')renderTeam();
+  if(v==='sos')renderSosView();
+  document.querySelector('.sosbtn').hidden=!!S.code&&!S.admin;
   if(v==='admin')renderAdmin();
   if(v==='report')renderRecent();
 }
@@ -663,12 +680,12 @@ document.addEventListener('click',async e=>{
   if(act==='create')createGroup();
   if(act==='join')joinGroup();
   if(act==='submit')submit();
-  if(act==='pick'){S.pick=true;S.tab='map';render();$('#mapfig').classList.add('pick')}
+  if(act==='pick'){S.pick=true;S.tab='map';render();$('#mapfig').classList.add('pick');window.scrollTo(0,0);if(!S.draft.loc)locateMe()}
   if(act==='cancelPick'){S.pick=false;$('#mapfig').classList.remove('pick');S.tab='report';render()}
   if(act==='toggleAdd'){const f=$('#addDog');f.hidden=!f.hidden}
   if(act==='addDog'){
     const nm=$('#dName').value.trim().slice(0,12);if(!nm){toast('請輸入名字');return}
-    const tid=$('#dTrk').value.trim().slice(0,16),c=proj?{lat:proj.cLat,lng:proj.cLng}:CENTER;
+    const tid=$('#dTrk').value.trim().slice(0,16),c=MAPS.map?(()=>{const z=MAPS.map.m.getCenter();return {lat:z.lat,lng:z.lng}})():CENTER;
     if(await write(()=>store.put(S.code,'dogs',newId(),{name:nm,features:$('#dFeat').value.trim().slice(0,60),tracker:tid?{id:tid,lat:c.lat,lng:c.lng,offline:false}:null,lat:c.lat,lng:c.lng,createdAt:now(),by:S.uid}))){['#dName','#dFeat','#dTrk'].forEach(s=>$(s).value='');$('#addDog').hidden=true;toast('已登記 '+nm)}
   }
   if(act==='toggleTrk'){const d=S.dogs.find(x=>x.id===a.dataset.id);if(d&&d.tracker)write(()=>store.patch(S.code,'dogs',d.id,{tracker:{...d.tracker,offline:!d.tracker.offline,lastPing:now()}}))}
@@ -682,6 +699,9 @@ document.addEventListener('click',async e=>{
   if(act==='copyUid'){try{await navigator.clipboard.writeText(S.uid);toast('已複製')}catch{toast(S.uid)}}
   if(act==='adminExit'){S.admin=false;S.view=null;render()}
   if(act==='aReload')loadAdmin();
+  if(act==='locate')locateMe();
+  if(act==='fitAll')fitAll($('#map'),points());
+  if(act==='afitAll'&&S.A)fitAll($('#amap'),adminPoints());
   if(act==='sos'){renderSos();$('#sos').hidden=false;$('.sheetx').focus()}
   if(act==='sosClose')$('#sos').hidden=true;
   if(act==='sosAdd'){S.sosDraft.push({name:'',phone:'',desc:''});renderSosEdit()}
