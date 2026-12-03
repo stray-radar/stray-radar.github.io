@@ -726,11 +726,14 @@ const who=id=>{if(id===S.uid)return '你';const m=S.members.find(x=>x.id===id);r
 const resolveNames=()=>{};
 
 /* ---------- pet & team views ---------- */
+function cardsHTML(G){
+  return `<h2>守護犬卡片</h2>
+  ${G.cards.length?G.cards.map((c,i)=>`<div class="card dog" style="cursor:default"><span class="av" style="background:var(--co)">${esc((c.d.name||'?').slice(0,1))}</span><span class="t"><span class="n">${esc(c.d.name)}</span><span class="tag">Lv ${c.lv}</span><br><span class="small">被拍到 ${c.shots} 次 · 強化 ${c.ups} 次</span></span><button class="btn sm ghost" data-act="up" data-id="${esc(c.d.id)}" ${G.cans>=3?'':'disabled'}>強化 3罐</button></div>`).join(''):'<div class="card small">還沒有守護犬。去拍照回報第一隻狗狗吧！</div>'}
+  <p class="small">每拍到一次，那隻狗狗的守護犬卡片就升一級；也可以用 3 個罐頭強化。每次有效回報 +2 罐頭；幫斷線定位器的狗狗補位再 +2。每人每日前 10 次滿額獎勵。</p>`;
+}
 function renderBase(){
   if(S.battle||S.bDone)return;
   const G=gameState(),g=S.group||{},next=stageInfo(G.cleared+1);
-  const by={};for(const s of S.sightings)if(ok(s))by[s.uid]=(by[s.uid]||0)+(+s.xp||0);
-  const top=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,5);resolveNames(top.map(t=>t[0]));
   renderIsland();renderWalk();
   $('#baseMain').innerHTML=`<div class="pet" style="grid-template-columns:120px minmax(0,1fr);display:grid;align-items:center;padding:12px 14px;gap:10px;text-align:start"><div>${petSVG(G.stage,2,(S.layout||{}).wear)}</div>
    <div><div class="small">基地吉祥物</div><h2 style="margin:2px 0;font-size:28px">${esc(g.petName||'豆豆')}</h2><span class="chip">基地 Lv ${G.lv}</span>
@@ -741,11 +744,8 @@ function renderBase(){
     <div class="small" style="margin:8px 0">散步每 150 公尺撿一個素材；散步中回報再送 🦴。做成點心和玩具送給吉祥物，基地就會成長。</div>
     ${RECIPES.map(rc=>{const can=Object.entries(rc.cost).every(([k,n])=>inv[k]>=n);return `<div class="feed"><span style="font-size:26px">${rc.icon}</span><div style="flex:1"><b>${rc.name}</b><div class="small">${matStr(rc.cost)} → 吉祥物 +${rc.xp} 經驗</div></div><button class="btn sm ${can?'co':'ghost'}" data-act="craft" data-id="${rc.id}" ${can?'':'disabled'}>製作</button></div>`}).join('')}</div>`})()}
   ${missionBoard()}
-  ${TRAIL?'':`  <h2>守護犬卡片</h2>
-  \${G.cards.length?G.cards.map((c,i)=>\`<div class="card dog" style="cursor:default"><span class="av" style="background:var(--co)">\${esc((c.d.name||'?').slice(0,1))}</span><span class="t"><span class="n">\${esc(c.d.name)}</span><span class="tag">Lv \${c.lv}</span><br><span class="small">被拍到 \${c.shots} 次 · 強化 \${c.ups} 次</span></span><button class="btn sm ghost" data-act="up" data-id="\${esc(c.d.id)}" \${G.cans>=3?'':'disabled'}>強化 3罐</button></div>\`).join(''):'<div class="card small">還沒有守護犬。去拍照回報第一隻狗狗吧！</div>'}
-  <p class="small">每拍到一次，那隻狗狗的守護犬卡片就升一級；也可以用 3 個罐頭強化。每次有效回報 +2 罐頭；幫斷線定位器的狗狗補位再 +2。每人每日前 10 次滿額獎勵。</p>
-`}
-  <h2>本週功臣</h2><div class="card">${top.length?top.map(([u,x],i)=>`<div class="feed"><span class="av" style="width:34px;height:34px;font-size:16px;background:${['var(--sun)','var(--sky)','var(--co)'][i]||'var(--off)'}">${i+1}</span><div style="flex:1">${esc(who(u))}</div><b>${x} 經驗</b></div>`).join(''):'<div class="small">還沒有人貢獻，去拍第一張吧！</div>'}</div><div id="teamPart"></div>`;
+  ${TRAIL?'':cardsHTML(G)}
+  <div id="teamPart"></div>`;
   renderTeam();
 }
 function stopBattle(){if(S.battle){cancelAnimationFrame(S.battle.raf);S.battle=null}const ip=document.getElementById('islandPart');if(ip)ip.hidden=false}
@@ -795,14 +795,16 @@ async function restoreGoogle(){
 }
 function renderTeam(){
   resolveNames(S.members.map(m=>m.id));
-  ($('#teamPart')||{}).innerHTML=`<h2>我的隊伍</h2><div class="card" style="text-align:center"><h3 style="font-size:22px">${esc((S.group||{}).teamName||'我的隊伍')}</h3><div class="small" style="margin-top:6px">隊伍代碼</div><div class="code">${esc(S.code)}</div>
-  <button class="btn" data-act="copy">分享邀請給朋友</button>
-  <p class="small" style="text-align:start">1. 把這個 App 的網址傳給朋友（按「分享邀請」最快）。<br>2. 朋友打開後選「加入朋友的隊伍」並輸入代碼，就會和你同一隊、一起守護基地。</p></div>
-  ${S.mode==='demo'?'<div class="banner">目前是示範模式：資料只存在這個畫面，重新整理就會消失。照 README 設定 Firebase 後即可多人同步。</div>':''}
-  <h2>隊員 ${S.members.length}</h2><div class="card">${S.members.map(m=>`<div class="feed"><span class="av" style="width:34px;height:34px;font-size:16px;background:var(--sky)">${esc(who(m.id).slice(0,1))}</span><div style="flex:1">${esc(who(m.id))}</div><span class="small">${esc(ago(m.joinedAt))}加入</span></div>`).join('')||'<div class="small">—</div>'}</div>
-  <button class="btn ghost" style="width:100%;margin-top:10px" data-act="leave">離開這個隊伍</button>
-  ${acctCard()}
-  ${S.isAdmin?'':'<p style="text-align:center;margin-top:24px"><button class="btn sm ghost" data-act="adminLogin">管理員登入</button></p>'}`;
+  const u=AUTH&&AUTH.currentUser;
+  ($('#teamPart')||{}).innerHTML=`<div class="card teamcard">
+    <div class="row"><div><div class="small">我的隊伍</div><b style="font-size:17px">${esc((S.group||{}).teamName||'我的隊伍')}</b></div><span class="chip">代碼 <b>${esc(S.code)}</b></span></div>
+    <div class="mchips">${S.members.map(m=>`<span class="mchip">${esc(who(m.id))}</span>`).join('')}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="copy">分享邀請</button>${u&&u.isAnonymous?'<button class="btn sm ghost" data-act="bind">綁定 Google 保存進度</button>':''}</div>
+    ${S.mode==='demo'?'<div class="banner" style="margin-top:8px">示範模式：資料只存在這個畫面。</div>':''}
+    <details class="tmore"><summary class="small">更多</summary>
+      ${u&&!u.isAnonymous?`<div class="small" style="margin:6px 0">已綁定 Google：${esc(u.email||'')}</div>`:''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn sm ghost" data-act="leave">離開隊伍</button>${S.isAdmin?'':'<button class="btn sm ghost" data-act="adminLogin">管理員登入</button>'}</div>
+    </details></div>`;
 }
 
 /* ---------- admin ---------- */
