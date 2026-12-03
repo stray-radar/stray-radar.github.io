@@ -12,8 +12,8 @@ h=re.sub(r'src="(app\.js|firebase-config\.js)\?v=(\d+)"',r'src="../\1?v=\2"',h)
 rep('<script src="../firebase-config.js','<script>window.APP_MODE="trail"</script>\n<script src="../firebase-config.js')
 # 名冊改成「最近出沒」、拿掉登記狗狗
 rep('<div class="row"><h2>狗狗名冊</h2><button class="btn sm ghost" data-act="toggleAdd">＋ 登記狗狗</button></div>','<div class="row" id="trailListHd" hidden><h2>回報照片</h2></div>')
-h=re.sub(r'<div class="legend">.*?</div>','<div class="legend"><span>📷 近期目擊縮圖</span><span><i class="dot" style="background:#e0483c"></i>周邊 10 公尺 · 今日回報越多顏色越深</span></div>',h,count=1,flags=re.S)
-rep('<h2>浪浪雷達地圖</h2>','<div class="row"><h2>狗狗出沒足跡</h2><div class="seg" role="tablist"><button data-tview="map" class="on">地圖</button><button data-tview="list">回報照片</button></div></div>')
+h=re.sub(r'<div class="legend">.*?</div>','<div class="legend"><span>📷 近期目擊縮圖</span><span><i class="dot" style="background:#e0483c"></i>周邊 10 公尺 · 今日回報越多顏色越深</span></div></div>',h,count=1,flags=re.S)
+rep('<h2>浪浪雷達地圖</h2>','<div class="mapcard"><div class="mchd"><div><div class="kick">LIVE MAP / 中正校園・周邊</div><h2>浪浪出沒地圖</h2></div><div class="seg" role="tablist"><button data-tview="map" class="on">地圖</button><button data-tview="list">回報照片</button></div></div><div class="mzone"><i></i>中正校園與周邊 · 民雄鄉</div>')
 os.makedirs(os.path.join(root,'trail'),exist_ok=True)
 open(os.path.join(root,'trail','index.html'),'w',encoding='utf-8').write(h)
 m='''{

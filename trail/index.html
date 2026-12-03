@@ -96,6 +96,10 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
 .ttag{display:block;font:600 12px "Noto Sans TC",sans-serif;color:var(--co);margin-top:2px}
 .teamcard{padding:12px 14px}.mchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.mchip{font-size:13px;background:var(--bg);border-radius:99px;padding:3px 10px}.tmore{margin-top:8px}.tmore summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
 .tpwrap{background:none;border:0}
+.mapcard{background:#fff;border:1px solid #e3e9e4;border-radius:26px;overflow:hidden;margin:6px 0 14px;box-shadow:0 4px 14px #0000000a}
+.mchd{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 16px 14px}.mchd h2{margin:2px 0 0}.mchd .kick{font-size:11px;letter-spacing:.16em;font-weight:700;color:#5b7d6a}
+.mzone{display:flex;align-items:center;gap:8px;background:#eef4ef;border-top:1px solid #e3e9e4;padding:10px 16px;font-weight:700;font-size:14px;color:#1f2a24}.mzone i{width:12px;height:12px;border:3px solid #2f6b4f;border-radius:50%}
+.mapcard .fig{border-radius:0;margin:0}.mapcard .legend{margin:0;padding:12px 16px;border-top:1px solid #eef2ee;font-weight:600;color:#33403a}
 .seg{display:flex;background:#eef2ee;border-radius:14px;padding:4px;gap:2px}.seg button{border:0;background:none;padding:8px 14px;border-radius:10px;font:700 14px "Noto Sans TC",sans-serif;color:#5d6b63;cursor:pointer}.seg button.on{background:#fff;color:#1f2a24;box-shadow:0 2px 6px #0001}
 .nearcard{display:flex;align-items:center;gap:10px;background:#eef5ff;border:1px solid #cfe0ff;border-radius:16px;padding:10px 12px;margin:0 0 10px}.nearcard b{font-size:18px;color:#1d5fd1}.nearic{font-size:22px}
 .tdist{background:none;border:0}.tdist span{display:inline-block;background:#2f7bff;color:#fff;font:700 12px "Noto Sans TC",sans-serif;padding:3px 8px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 6px #0003}
@@ -207,12 +211,12 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
   </div>
   <div id="result"></div>
   </div>
-  <div class="row"><h2>狗狗出沒足跡</h2><div class="seg" role="tablist"><button data-tview="map" class="on">地圖</button><button data-tview="list">回報照片</button></div></div>
+  <div class="mapcard"><div class="mchd"><div><div class="kick">LIVE MAP / 中正校園・周邊</div><h2>浪浪出沒地圖</h2></div><div class="seg" role="tablist"><button data-tview="map" class="on">地圖</button><button data-tview="list">回報照片</button></div></div><div class="mzone"><i></i>中正校園與周邊 · 民雄鄉</div>
   <div class="fig" id="mapfig"><div id="map" class="lmap" role="region" aria-label="狗狗位置地圖"></div>
     <div class="mapbtns"><button class="mbtn" data-act="locate" aria-label="移到我的位置">◎ 我的位置</button><button class="mbtn" data-act="fitAll">看全部</button></div>
     <div class="pickbar"><span>點地圖選擇拍照地點</span><button class="btn sm ghost" data-act="cancelPick">取消</button></div>
   </div>
-  <div class="legend"><span>📷 近期目擊縮圖</span><span><i class="dot" style="background:#e0483c"></i>周邊 10 公尺 · 今日回報越多顏色越深</span></div>
+  <div class="legend"><span>📷 近期目擊縮圖</span><span><i class="dot" style="background:#e0483c"></i>周邊 10 公尺 · 今日回報越多顏色越深</span></div></div>
   <div id="detail"></div>
   <div class="row" id="trailListHd" hidden><h2>回報照片</h2></div>
   <div class="card" id="addDog" hidden>
@@ -288,7 +292,8 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>window.HTML_VER=38</script>
 <script>window.APP_MODE="trail"</script>
-<script src="../firebase-config.js?v=37"></script>
-<script src="../app.js?v=37"></script>
+<script src="../firebase-config.js?v=38"></script>
+<script src="../app.js?v=38"></script>
 </body></html>
