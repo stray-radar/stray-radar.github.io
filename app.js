@@ -468,9 +468,10 @@ function locateMe(){
   const o=MAPS.map;if(!o)return;
   if(!navigator.geolocation){toast('這台裝置無法定位');return}
   navigator.geolocation.getCurrentPosition(p=>{
-    const ll=[p.coords.latitude,p.coords.longitude];o.m.setView(ll,18);
+    const ll=[p.coords.latitude,p.coords.longitude];S.me={lat:ll[0],lng:ll[1],t:now()};o.m.setView(ll,18);
     if(o.me)o.me.remove();o.me=L.circleMarker(ll,{radius:8,color:'#fff',weight:3,fillColor:'#2f7bff',fillOpacity:1}).addTo(o.m);
     if(S.pick)toast('已移到你的位置，點地圖確認拍照地點');
+    if(TRAIL)renderTrailMap();
   },e=>locHelp(e),{enableHighAccuracy:true,timeout:10000,maximumAge:30000});
 }
 $('#mKind').addEventListener('change',()=>{$('#mEvOnly').hidden=$('#mKind').value!=='event';$('#mPhOnly').hidden=$('#mKind').value==='event'});
@@ -506,18 +507,36 @@ function drawTrail(el,pts){
   const near=p=>pts.filter(q=>q.when>=day0.getTime()&&hav(p,q)<=10).length;
   for(const p of pts){const k=near(p),col=p.when>=day0.getTime()?'#e0483c':'#e8897f';
     L.circle([p.lat,p.lng],{radius:10,color:col,weight:3,opacity:Math.min(1,.55+k*.15),fillColor:col,fillOpacity:Math.min(.45,k*.08),interactive:false}).addTo(layer)}
+  if(el.id==='map'&&S.me){
+    L.circleMarker([S.me.lat,S.me.lng],{radius:8,color:'#fff',weight:3,fillColor:'#2f7bff',fillOpacity:1,interactive:false}).addTo(layer);
+    const nb=nearestPt(pts);
+    if(nb){L.polyline([[S.me.lat,S.me.lng],[nb.p.lat,nb.p.lng]],{color:'#2f7bff',weight:3,dashArray:'6 8',interactive:false}).addTo(layer);
+      L.marker([(S.me.lat+nb.p.lat)/2,(S.me.lng+nb.p.lng)/2],{icon:L.divIcon({className:'tdist',html:`<span>${fmtDist(nb.d)}</span>`,iconSize:[90,26],iconAnchor:[45,13]}),interactive:false,zIndexOffset:-500}).addTo(layer)}
+  }
   o.tpts=pts;drawPhotoPins(o);
   if(!o.photoHook){o.photoHook=true;m.on('zoomend',()=>drawPhotoPins(o))}
   if(el.id==='map'&&S.draft&&S.draft.loc&&!S.pick)L.circleMarker([S.draft.loc.lat,S.draft.loc.lng],{radius:9,color:'#15171a',weight:3,fillColor:'#fff',fillOpacity:.9}).addTo(layer);
   if(!o.fitted&&pts.length){o.fitted=true;if(pts.length===1)m.setView([pts[0].lat,pts[0].lng],17);else m.fitBounds(pts.map(p=>[p.lat,p.lng]),{padding:[40,40],maxZoom:17})}
 }
+const fmtDist=d=>d<1000?`${Math.round(d)} 公尺`:`${(d/1000).toFixed(1)} 公里`;
+function nearestPt(pts){if(!S.me||!pts.length)return null;let b=null;for(const p of pts){const d=hav(S.me,p);if(!b||d<b.d)b={p,d}}return b}
+function autoMe(){
+  if(S.meTried||!navigator.geolocation)return;S.meTried=true;
+  navigator.geolocation.getCurrentPosition(p=>{S.me={lat:p.coords.latitude,lng:p.coords.longitude,t:now()};renderTrailMap()},()=>{},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+}
 function renderTrailMap(){
-  setTimeout(renderWalk,0);
-  const pts=trailPts(S.sightings).sort((a,b)=>b.when-a.when);
-  drawTrail($('#map'),pts);
+  setTimeout(renderWalk,0);autoMe();
+  const pts=trailPts(S.sightings).sort((a,b)=>b.when-a.when),tv=S.tview||'map';
+  document.querySelectorAll('[data-tview]').forEach(b=>b.classList.toggle('on',b.dataset.tview===tv));
+  $('#mapfig').hidden=tv!=='map';const lg=$('#v-map .legend');if(lg)lg.hidden=tv!=='map';
+  $('#doglist').hidden=tv!=='list';const lh=$('#trailListHd');if(lh)lh.hidden=tv!=='list';
+  if(tv==='map')drawTrail($('#map'),pts);
   const chips=Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('');
-  $('#detail').innerHTML=`<div class="trange">${chips}</div><div class="small">${pts.length} 筆出沒紀錄。紅色小圈是回報地點（周邊 10 公尺），今天回報越多顏色越深；點照片氣泡可以看詳細時間。</div>`;
-  $('#doglist').innerHTML=pts.length?pts.slice(0,30).map(p=>`<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="">`:''}<div style="flex:1"><b>${esc(fmtShot(p.when))}</b> <span class="small">（${esc(ago(p.when))}）</span><div class="small">${p.looks?esc(p.looks)+' · ':''}${esc(who(p.uid))} 回報</div></div><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a></div>`).join(''):'<div class="card small">這段時間還沒有出沒紀錄。看到狗狗就拍照回報吧！</div>';
+  const nb=nearestPt(pts);
+  const near=!pts.length?'':nb?`<div class="nearcard"><span class="nearic">📍</span><div><div class="small">離你最近的狗狗</div><b>約 ${fmtDist(nb.d)}</b> <span class="small">· ${esc(ago(nb.p.when))}目擊</span></div>${tv==='list'?`<button class="btn sm ghost" data-tview="map">看地圖</button>`:''}</div>`
+    :`<div class="nearcard"><span class="nearic">📍</span><div style="flex:1"><div class="small">離你最近的狗狗</div><b>開啟定位就能算距離</b></div><button class="btn sm" data-act="locate">◎ 定位</button></div>`;
+  $('#detail').innerHTML=`${near}<div class="trange">${chips}</div><div class="small">${pts.length} 筆出沒紀錄。${tv==='map'?'紅色小圈是回報地點（周邊 10 公尺），今天回報越多顏色越深；點照片氣泡可以看詳細時間。':'依拍攝時間排序，點「地圖」可在 Google 地圖開啟。'}</div>`;
+  if(tv==='list')$('#doglist').innerHTML=pts.length?pts.slice(0,50).map(p=>`<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="">`:''}<div style="flex:1"><b>${esc(fmtShot(p.when))}</b> <span class="small">（${esc(ago(p.when))}）</span><div class="small">${S.me?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.looks?esc(p.looks)+' · ':''}${esc(who(p.uid))} 回報</div></div><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a></div>`).join(''):'<div class="card small">這段時間還沒有回報照片。看到狗狗就拍照回報吧！</div>';
 }
 function renderMap(){
   if(TRAIL)return renderTrailMap();
@@ -1068,6 +1087,7 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab]');if(t){if(S.battle)stopBattle();S.bDone=false;S.tab=t.dataset.tab;if(S.pick){S.pick=false;$('#mapfig').classList.remove('pick')}render();return}
   if(e.target.id==='sos'){$('#sos').hidden=true;return}
   if(e.target.id==='locHelp'){e.target.remove();return}
+  const tvb=e.target.closest('[data-tview]');if(tvb){S.tview=tvb.dataset.tview;renderTrailMap();if(S.tview==='map')$('#mapfig').scrollIntoView({behavior:'smooth',block:'center'});return}
   const tr=e.target.closest('[data-trange]');if(tr){S.trange=tr.dataset.trange;const mo=MAPS[S.view==='admin'?'amap':'map'];if(mo)mo.fitted=false;S.view==='admin'?renderAdminMap():renderMap();return}
   const isc=e.target.closest('[data-isc]');if(isc){S.isl={scene:isc.dataset.isc,edit:false,sel:null};renderIsland();return}
   const at=e.target.closest('[data-at]');if(at){S.aTab=at.dataset.at;if(at.dataset.at==='sos')S.sosDraft=null;renderAdmin();if(!S.A&&!['missions','sos'].includes(S.aTab))loadAdmin();return}
