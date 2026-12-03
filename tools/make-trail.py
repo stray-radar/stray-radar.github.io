@@ -14,7 +14,6 @@ rep('<script src="../firebase-config.js','<script>window.APP_MODE="trail"</scrip
 rep('<div class="row"><h2>狗狗名冊</h2><button class="btn sm ghost" data-act="toggleAdd">＋ 登記狗狗</button></div>','<div class="row"><h2>最近出沒</h2></div>')
 h=re.sub(r'<div class="legend">.*?</div>','<div class="legend"><span><i class="dot" style="background:#ff5a36"></i>24 小時內</span><span><i class="dot" style="background:#ff9f43"></i>7 天內</span><span><i class="dot" style="background:#8a9099"></i>更早</span></div>',h,count=1,flags=re.S)
 rep('<h2>浪浪雷達地圖</h2>','<h2>狗狗出沒足跡</h2>')
-rep('<h2>最近回報</h2>\n  <div class="card" id="recent"></div>','<h2 hidden>最近回報</h2>\n  <div class="card" id="recent" hidden></div>')
 os.makedirs(os.path.join(root,'trail'),exist_ok=True)
 open(os.path.join(root,'trail','index.html'),'w',encoding='utf-8').write(h)
 m='''{

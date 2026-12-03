@@ -714,6 +714,7 @@ async function submit(){
 }
 const fmtShot=t=>new Date(t).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 function renderRecent(){
+  if(!document.getElementById('recent'))return;
   const list=S.sightings.slice(0,12);
   if(!list.length){$('#recent').innerHTML='<div class="small">還沒有人回報。第一張照片就能完成第一個外勤任務。</div>';return}
   resolveNames(list.map(s=>s.uid));
@@ -730,12 +731,12 @@ function renderBase(){
   const G=gameState(),g=S.group||{},next=stageInfo(G.cleared+1);
   const by={};for(const s of S.sightings)if(ok(s))by[s.uid]=(by[s.uid]||0)+(+s.xp||0);
   const top=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,5);resolveNames(top.map(t=>t[0]));
-  renderIsland();
+  renderIsland();renderWalk();
   $('#baseMain').innerHTML=`<div class="pet" style="grid-template-columns:120px minmax(0,1fr);display:grid;align-items:center;padding:12px 14px;gap:10px;text-align:start"><div>${petSVG(G.stage,2,(S.layout||{}).wear)}</div>
    <div><div class="small">基地吉祥物</div><h2 style="margin:2px 0;font-size:28px">${esc(g.petName||'豆豆')}</h2><span class="chip">基地 Lv ${G.lv}</span>
    <div class="bar"><i style="width:${G.into}%;background:var(--sun)"></i></div><div class="small">經驗 ${G.into}/100</div></div></div>
   <div class="stats"><div class="stat"><b>${G.cards.length}</b><span class="small">守護犬</span></div><div class="stat"><b>${G.cans}</b><span class="small">罐頭</span></div><div class="stat"><b>${S.sightings.filter(ok).length}</b><span class="small">有效回報</span></div></div>
-  ${(()=>{const ws=myWalkStats();return `<div class="card small">🚶 你這週散步 ${ws.n} 次、共 ${ws.km.toFixed(2)} 公里。到「雷達」頁按「開始散步」，途中回報獎勵 ×2。</div>`})()}
+  ${(()=>{const ws=myWalkStats();return `<div class="card small">🚶 你這週散步 ${ws.n} 次、共 ${ws.km.toFixed(2)} 公里。按上方「開始散步」，途中回報獎勵 ×2。</div>`})()}
   ${(()=>{const inv=inventory();return `<h2>素材背包 <span class="small">（全隊共用）</span></h2><div class="card"><div class="mats">${Object.entries(MATS).map(([k,[ic,nm]])=>`<span class="mat"><b>${ic} ${inv[k]}</b><span class="small">${nm}</span></span>`).join('')}</div>
     <div class="small" style="margin:8px 0">散步每 150 公尺撿一個素材；散步中回報再送 🦴。做成點心和玩具送給吉祥物，基地就會成長。</div>
     ${RECIPES.map(rc=>{const can=Object.entries(rc.cost).every(([k,n])=>inv[k]>=n);return `<div class="feed"><span style="font-size:26px">${rc.icon}</span><div style="flex:1"><b>${rc.name}</b><div class="small">${matStr(rc.cost)} → 吉祥物 +${rc.xp} 經驗</div></div><button class="btn sm ${can?'co':'ghost'}" data-act="craft" data-id="${rc.id}" ${can?'':'disabled'}>製作</button></div>`}).join('')}</div>`})()}
