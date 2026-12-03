@@ -481,15 +481,29 @@ function srcText(p){if(!p)return '尚無位置';if(p.src==='tracker')return '定
 const TRANGE={d1:['今天',24*H],d7:['7 天',7*24*H],d30:['30 天',30*24*H],all:['全部',Infinity]};
 function trailPts(sg){const lim=TRANGE[S.trange||'d7'][1];return sg.filter(s=>ok(s)&&s.lat!=null&&now()-(s.shotAt||s.t)<=lim).map(s=>({...s,when:s.shotAt||s.t}))}
 const ageCol=t=>{const a=now()-t;return a<24*H?'#ff5a36':a<7*24*H?'#ff9f43':'#8a9099'};
+// 照片圖標：把附近的回報合成一個氣泡，顯示照片縮圖與數量
+function drawPhotoPins(o){
+  const {m}=o;if(!o.photoLayer)o.photoLayer=L.layerGroup().addTo(m);o.photoLayer.clearLayers();
+  const pts=(o.tpts||[]).slice().sort((a,b)=>b.when-a.when),groups=[];
+  for(const p of pts){const pt=m.latLngToLayerPoint([p.lat,p.lng]);const g=groups.find(g=>g.pt.distanceTo(pt)<48);if(g)g.items.push(p);else groups.push({pt,items:[p]})}
+  for(const g of groups){
+    const top=g.items[0],n=g.items.length,col=ageCol(top.when),pics=g.items.filter(x=>x.thumb).slice(0,2);
+    const html=`<div class="tpin" style="border-color:${col}">${pics.length?pics.map(x=>`<img src="${esc(x.thumb)}" alt="">`).join(''):'<span class="tdot">🐕</span>'}${n>1?`<span class="tcnt">${n}</span>`:''}</div><div class="ttail" style="border-top-color:${col}"></div>`;
+    const w=pics.length>1?92:52;
+    const mk=L.marker([top.lat,top.lng],{icon:L.divIcon({className:'tpwrap',html,iconSize:[w,60],iconAnchor:[w/2,60]}),zIndexOffset:Math.round(top.when/1e6)}).addTo(o.photoLayer);
+    mk.on('click',()=>{
+      if(n>1&&m.getZoom()<18){m.fitBounds(g.items.map(x=>[x.lat,x.lng]),{padding:[60,60],maxZoom:19});return}
+      L.popup({maxWidth:240}).setLatLng([top.lat,top.lng]).setContent(`<div class="tpop">${g.items.slice(0,8).map(x=>`<div class="tpi">${x.thumb?`<img src="${esc(x.thumb)}" alt="">`:''}<div><b>${esc(fmtShot(x.when))}</b><br><span>${esc(ago(x.when))}</span>${x.looks?'<br><span>'+esc(x.looks)+'</span>':''}</div></div>`).join('')}${n>8?`<div>還有 ${n-8} 筆…</div>`:''}</div>`).openOn(m);
+    });
+  }
+}
 function drawTrail(el,pts){
   const o=getMap(el,el.id==='map');if(!o)return;const {m,layer}=o;
   setTimeout(()=>m.invalidateSize(),0);layer.clearLayers();
   // 熱區：每筆出沒畫一個半透明大圈，重疊越多顏色越深
   for(const p of pts)L.circle([p.lat,p.lng],{radius:70,stroke:false,fillColor:ageCol(p.when),fillOpacity:.13,interactive:false}).addTo(layer);
-  for(const p of pts){
-    const mk=L.circleMarker([p.lat,p.lng],{radius:7,color:'#fff',weight:2,fillColor:ageCol(p.when),fillOpacity:.95}).addTo(layer);
-    mk.bindPopup(`${p.thumb?`<img src="${esc(p.thumb)}" style="width:140px;border-radius:8px;display:block;margin-bottom:4px">`:''}<b>${esc(fmtShot(p.when))}</b><br>${esc(ago(p.when))}${p.looks?'<br>'+esc(p.looks):''}`);
-  }
+  o.tpts=pts;drawPhotoPins(o);
+  if(!o.photoHook){o.photoHook=true;m.on('zoomend',()=>drawPhotoPins(o))}
   if(el.id==='map'&&S.draft&&S.draft.loc&&!S.pick)L.circleMarker([S.draft.loc.lat,S.draft.loc.lng],{radius:9,color:'#15171a',weight:3,fillColor:'#fff',fillOpacity:.9}).addTo(layer);
   if(!o.fitted&&pts.length){o.fitted=true;if(pts.length===1)m.setView([pts[0].lat,pts[0].lng],17);else m.fitBounds(pts.map(p=>[p.lat,p.lng]),{padding:[40,40],maxZoom:17})}
 }
