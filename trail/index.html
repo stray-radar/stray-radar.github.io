@@ -95,10 +95,11 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
 .trange{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 6px}.mbtn.on{background:#15171a;color:#fff}
 .ttag{display:block;font:600 12px "Noto Sans TC",sans-serif;color:var(--co);margin-top:2px}
 .teamcard{padding:12px 14px}.mchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.mchip{font-size:13px;background:var(--bg);border-radius:99px;padding:3px 10px}.tmore{margin-top:8px}.tmore summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
-.tpwrap{background:none;border:0}.tpin{position:relative;display:flex;gap:3px;padding:3px;background:#fff;border:3px solid #ff5a36;border-radius:14px;box-shadow:0 2px 6px #0005;width:max-content}
-.tpin img{width:40px;height:40px;object-fit:cover;border-radius:9px;display:block}.tdot{width:40px;height:40px;display:grid;place-items:center;font-size:22px}
-.tcnt{position:absolute;top:-9px;right:-9px;min-width:22px;height:22px;padding:0 5px;border-radius:99px;background:#15171a;color:#fff;font:700 12px/22px "Noto Sans TC",sans-serif;text-align:center}
-.ttail{width:0;height:0;margin:-1px auto 0;border:7px solid transparent;border-top:9px solid #ff5a36;border-bottom:0}
+.tpwrap{background:none;border:0}
+.tpin{display:flex;gap:6px;padding:6px;background:#fff;border:5px solid #f2b48e;border-radius:24px;box-shadow:0 6px 16px #0003;width:max-content}
+.tpin img,.tpin .tdot,.tpin .tmore2{width:58px;height:58px;object-fit:cover;border-radius:14px;display:block}
+.tpin .tdot{display:grid;place-items:center;font-size:26px;background:#fff4ec}.tpin .tmore2{display:grid;place-items:center;background:#fff1e8;color:#b0663f;font:700 16px "Noto Sans TC",sans-serif}
+.ttail{width:0;height:0;margin:-2px auto 0;border:9px solid transparent;border-top:11px solid #f2b48e;border-bottom:0}
 .tpop{display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto}.tpi{display:flex;gap:8px;align-items:center;font-size:13px}.tpi img{width:56px;height:56px;object-fit:cover;border-radius:8px}
 .walkcard{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 10px}.walkbtn{background:#1f9d55;color:#fff}.walkon{display:flex;gap:10px;align-items:center;justify-content:space-between;width:100%}.walkchip{background:#e3f6ea;color:#14713c;font-weight:700}.x2{font-size:.7em;background:#1f9d55;color:#fff;border-radius:8px;padding:2px 8px;vertical-align:middle}
 .adminchip{border:0;cursor:pointer;background:var(--ink);color:var(--bg);font-weight:700}
@@ -208,7 +209,7 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
     <div class="mapbtns"><button class="mbtn" data-act="locate" aria-label="移到我的位置">◎ 我的位置</button><button class="mbtn" data-act="fitAll">看全部</button></div>
     <div class="pickbar"><span>點地圖選擇拍照地點</span><button class="btn sm ghost" data-act="cancelPick">取消</button></div>
   </div>
-  <div class="legend"><span><i class="dot" style="background:#ff5a36"></i>24 小時內</span><span><i class="dot" style="background:#ff9f43"></i>7 天內</span><span><i class="dot" style="background:#8a9099"></i>更早</span></div>
+  <div class="legend"><span>📷 近期目擊縮圖</span><span><i class="dot" style="background:#e0483c"></i>周邊 10 公尺 · 今日回報越多顏色越深</span></div>
   <div id="detail"></div>
   <div class="row"><h2>最近出沒</h2></div>
   <div class="card" id="addDog" hidden>
@@ -285,6 +286,6 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>window.APP_MODE="trail"</script>
-<script src="../firebase-config.js?v=35"></script>
-<script src="../app.js?v=35"></script>
+<script src="../firebase-config.js?v=36"></script>
+<script src="../app.js?v=36"></script>
 </body></html>

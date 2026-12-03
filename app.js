@@ -487,10 +487,11 @@ function drawPhotoPins(o){
   const pts=(o.tpts||[]).slice().sort((a,b)=>b.when-a.when),groups=[];
   for(const p of pts){const pt=m.latLngToLayerPoint([p.lat,p.lng]);const g=groups.find(g=>g.pt.distanceTo(pt)<48);if(g)g.items.push(p);else groups.push({pt,items:[p]})}
   for(const g of groups){
-    const top=g.items[0],n=g.items.length,col=ageCol(top.when),pics=g.items.filter(x=>x.thumb).slice(0,2);
-    const html=`<div class="tpin" style="border-color:${col}">${pics.length?pics.map(x=>`<img src="${esc(x.thumb)}" alt="">`).join(''):'<span class="tdot">🐕</span>'}${n>1?`<span class="tcnt">${n}</span>`:''}</div><div class="ttail" style="border-top-color:${col}"></div>`;
-    const w=pics.length>1?92:52;
-    const mk=L.marker([top.lat,top.lng],{icon:L.divIcon({className:'tpwrap',html,iconSize:[w,60],iconAnchor:[w/2,60]}),zIndexOffset:Math.round(top.when/1e6)}).addTo(o.photoLayer);
+    const top=g.items[0],n=g.items.length,withPic=g.items.filter(x=>x.thumb),pics=withPic.slice(0,3),more=n-pics.length;
+    const tiles=(pics.length?pics.map(x=>`<img src="${esc(x.thumb)}" alt="">`).join(''):'<span class="tdot">🐕</span>')+(more>0?`<span class="tmore2">+${more}</span>`:'');
+    const html=`<div class="tpin">${tiles}</div><div class="ttail"></div>`;
+    const cnt=Math.max(1,pics.length)+(more>0?1:0),w=cnt*58+(cnt-1)*6+22;
+    const mk=L.marker([top.lat,top.lng],{icon:L.divIcon({className:'tpwrap',html,iconSize:[w,88],iconAnchor:[w/2,98]}),zIndexOffset:Math.round(top.when/1e6)}).addTo(o.photoLayer);
     mk.on('click',()=>{
       if(n>1&&m.getZoom()<18){m.fitBounds(g.items.map(x=>[x.lat,x.lng]),{padding:[60,60],maxZoom:19});return}
       L.popup({maxWidth:240}).setLatLng([top.lat,top.lng]).setContent(`<div class="tpop">${g.items.slice(0,8).map(x=>`<div class="tpi">${x.thumb?`<img src="${esc(x.thumb)}" alt="">`:''}<div><b>${esc(fmtShot(x.when))}</b><br><span>${esc(ago(x.when))}</span>${x.looks?'<br><span>'+esc(x.looks)+'</span>':''}</div></div>`).join('')}${n>8?`<div>還有 ${n-8} 筆…</div>`:''}</div>`).openOn(m);
@@ -501,7 +502,10 @@ function drawTrail(el,pts){
   const o=getMap(el,el.id==='map');if(!o)return;const {m,layer}=o;
   setTimeout(()=>m.invalidateSize(),0);layer.clearLayers();
   // 熱區：每筆出沒畫一個半透明大圈，重疊越多顏色越深
-  for(const p of pts)L.circle([p.lat,p.lng],{radius:70,stroke:false,fillColor:ageCol(p.when),fillOpacity:.13,interactive:false}).addTo(layer);
+  const day0=new Date();day0.setHours(0,0,0,0);
+  const near=p=>pts.filter(q=>q.when>=day0.getTime()&&hav(p,q)<=10).length;
+  for(const p of pts){const k=near(p),col=p.when>=day0.getTime()?'#e0483c':'#e8897f';
+    L.circle([p.lat,p.lng],{radius:10,color:col,weight:3,opacity:Math.min(1,.55+k*.15),fillColor:col,fillOpacity:Math.min(.45,k*.08),interactive:false}).addTo(layer)}
   o.tpts=pts;drawPhotoPins(o);
   if(!o.photoHook){o.photoHook=true;m.on('zoomend',()=>drawPhotoPins(o))}
   if(el.id==='map'&&S.draft&&S.draft.loc&&!S.pick)L.circleMarker([S.draft.loc.lat,S.draft.loc.lng],{radius:9,color:'#15171a',weight:3,fillColor:'#fff',fillOpacity:.9}).addTo(layer);
@@ -512,7 +516,7 @@ function renderTrailMap(){
   const pts=trailPts(S.sightings).sort((a,b)=>b.when-a.when);
   drawTrail($('#map'),pts);
   const chips=Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('');
-  $('#detail').innerHTML=`<div class="trange">${chips}</div><div class="small">${pts.length} 筆出沒紀錄。圈圈重疊越多、顏色越深，代表狗狗越常出現；點小圓點可以看照片和時間。</div>`;
+  $('#detail').innerHTML=`<div class="trange">${chips}</div><div class="small">${pts.length} 筆出沒紀錄。紅色小圈是回報地點（周邊 10 公尺），今天回報越多顏色越深；點照片氣泡可以看詳細時間。</div>`;
   $('#doglist').innerHTML=pts.length?pts.slice(0,30).map(p=>`<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="">`:''}<div style="flex:1"><b>${esc(fmtShot(p.when))}</b> <span class="small">（${esc(ago(p.when))}）</span><div class="small">${p.looks?esc(p.looks)+' · ':''}${esc(who(p.uid))} 回報</div></div><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a></div>`).join(''):'<div class="card small">這段時間還沒有出沒紀錄。看到狗狗就拍照回報吧！</div>';
 }
 function renderMap(){
