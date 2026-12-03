@@ -34,6 +34,10 @@ await run('admin batch-deletes 30+ docs (old method)', async () => {
   await assertSucceeds(b.commit());
 });
 await seed('CCCCCC', 2);
+const bob = env.authenticatedContext('bob').firestore();
+await run('admin classifies a sighting (dogId)', () => assertSucceeds(updateDoc(doc(admin, 'groups/CCCCCC/sightings/s0'), { dogId: 'd0', classifiedBy: 'alice', classifiedAt: 1 })));
+await run('member cannot change dogId', () => assertFails(updateDoc(doc(bob, 'groups/CCCCCC/sightings/s1'), { dogId: 'd1' })));
+await run('member can flag', () => assertSucceeds(updateDoc(doc(bob, 'groups/CCCCCC/sightings/s1'), { flags: ['bob'] })));
 await run('stranger cannot delete team', () => assertFails(deleteDoc(doc(stranger, 'groups/CCCCCC'))));
 console.log(results.join('\n'));
 await env.cleanup();

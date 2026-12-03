@@ -689,6 +689,7 @@ async function submit(){
   if(!valid&&!dup&&!ai&&!$('#confirm').checked){btn.disabled=false;btn.textContent='送出回報';toast(reason);return}
   if(dogId==='__auto')dogId=ai&&S.dogs.some(x=>x.id===ai.matchId)?ai.matchId:null;
   if(dogId==='__none')dogId=null;
+  if(TRAIL&&ai&&ai.isDog&&S.dogs.some(x=>x.id===ai.matchId)&&(+ai.matchConfidence||0)>=.7)dogId=ai.matchId; // 足跡版：AI 在背後自動歸類，玩家看不到
   if(valid&&dogId==='__new'){
     const nm=($('#newName').value||'').trim().slice(0,12)||'新朋友';
     dogId=newId();newDog=true;
@@ -702,7 +703,7 @@ async function submit(){
   if(mis&&!S.sightings.some(s=>s.missionId===mis.id&&s.uid===S.uid)){xp+=+mis.xp||0;bones+=+mis.cans||0}else if(mis)mis.__dup=1;
   const walkX=valid&&walkBoost()&&(!d.time||now()-d.time<2*H);if(walkX){xp*=2;bones*=2}
   if(!dup){
-    const ok=await write(()=>store.put(S.code,'sightings',newId(),{t:now(),shotAt:d.time,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,locSrc:d.loc.manual?'manual':(d.loc.src||'exif'),dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,valid,reason,xp,bones,walkId:walkX?S.walk.id:null,missionId:mis&&!mis.__dup?mis.id:null,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):''}));
+    const ok=await write(()=>store.put(S.code,'sightings',newId(),{t:now(),shotAt:d.time,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,locSrc:d.loc.manual?'manual':(d.loc.src||'exif'),dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,valid,reason,xp,bones,walkId:walkX?S.walk.id:null,missionId:mis&&!mis.__dup?mis.id:null,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):'',aiSuggest:ai&&ai.isDog?{matchId:ai.matchId||null,conf:+ai.matchConfidence||0,features:String(ai.features||'').slice(0,60),name:String(ai.suggestName||'').slice(0,12)}:null,classifiedBy:dogId&&TRAIL&&ai?'ai':null}));
     if(!ok){btn.disabled=false;btn.textContent='送出回報';return}
   }
   btn.disabled=false;btn.textContent='送出回報';
@@ -836,7 +837,8 @@ function adminPoints(){
 }
 function renderAdmin(){
   document.querySelectorAll('#atabs button').forEach(b=>b.classList.toggle('on',b.dataset.at===S.aTab));
-  for(const k of ['map','usage','missions','sos'])$('#a-'+k).hidden=k!==S.aTab;
+  for(const k of ['map','usage','missions','sos','classify'])$('#a-'+k).hidden=k!==S.aTab;
+  if(S.aTab==='classify'&&S.A)renderClassify();
   if(S.aTab==='sos'&&!document.activeElement.closest('#sosEdit'))renderSosEdit();
   $('#mEvOnly').hidden=$('#mKind').value!=='event';$('#mPhOnly').hidden=$('#mKind').value==='event';
   if(S.aTab==='missions')renderAdminMissions();
@@ -846,16 +848,18 @@ function renderAdmin(){
   if(S.aTab==='usage')renderUsage();
 }
 function renderAdminMap(){
-  if(TRAIL){const pts=trailPts(S.A.groups.flatMap(g=>g.sightings));drawTrail($('#amap'),pts);$('#aDogs').innerHTML=`<div class="card small">足跡版：顯示所有隊伍 ${pts.length} 筆出沒紀錄（依上方時間範圍）。</div>`;$('#aDetail').innerHTML=`<div class="trange">${Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('')}</div>`;return}
+  const heat=TRAIL?trailPts(S.A.groups.flatMap(g=>g.sightings)):null;
   const pts=adminPoints().sort((a,b)=>a.t-b.t);
   drawMap($('#amap'),pts,false);
+  if(heat&&MAPS.amap){for(const p of heat)L.circle([p.lat,p.lng],{radius:70,stroke:false,fillColor:ageCol(p.when),fillOpacity:.13,interactive:false}).addTo(MAPS.amap.layer)}
   $('#aDogs').innerHTML=pts.length?pts.map(p=>{const old=p.src!=='tracker'&&now()-p.t>24*H,c=p.src==='tracker'?'var(--sky)':old?'var(--off)':'var(--co)';
     return `<button class="card dog ${S.aSel===p.key?'sel':''}" data-asel="${esc(p.key)}"><span class="av" style="background:${c}">${esc((p.dog.name||'?').slice(0,1))}</span><span class="t"><span class="n">${esc(p.dog.name)}</span><span class="tag">${esc(p.g.info.teamName||p.g.code)}</span>${old?'<span class="tag bad">需要有人去看看</span>':''}<br><span class="small">${esc(srcText(p))}</span></span></button>`}).join(''):'<div class="card small">目前沒有任何狗狗資料。</div>';
   const p=pts.find(x=>x.key===S.aSel);
-  $('#aDetail').innerHTML=p?`<div class="card"><div class="row"><h3 style="font-size:22px">${esc(p.dog.name)}</h3><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">在 Google 地圖開啟</a></div>
+  const rangeChips=heat?`<div class="trange">${Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('')}</div><div class="small">圖釘是已分類的狗狗，淡色圈圈是出沒熱區（${heat.length} 筆）。</div>`:'';
+  $('#aDetail').innerHTML=rangeChips+(p?`<div class="card"><div class="row"><h3 style="font-size:22px">${esc(p.dog.name)}</h3><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">在 Google 地圖開啟</a></div>
     <div>${esc(srcText(p))} · 隊伍：${esc(p.g.info.teamName||'')}（${esc(p.g.code)}）</div>${p.dog.features?`<div class="small">特徵：${esc(p.dog.features)}</div>`:''}
     <div class="small">座標 ${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}${p.dog.tracker?' · 定位器 '+esc(p.dog.tracker.id)+(p.tr&&p.tr.online?' 在線':' 斷線'):''}</div>
-    <div class="thumbs">${p.g.sightings.filter(s=>s.valid&&s.dogId===p.dog.id&&s.thumb).slice(0,8).map(s=>`<img src="${esc(s.thumb)}" alt="">`).join('')}</div></div>`:'';
+    <div class="thumbs">${p.g.sightings.filter(s=>s.valid&&s.dogId===p.dog.id&&s.thumb).slice(0,8).map(s=>`<img src="${esc(s.thumb)}" alt="">`).join('')}</div></div>`:'');
 }
 function renderUsage(){
   const wk=now()-7*24*H,G=S.A.groups,users={};
@@ -912,6 +916,45 @@ async function confirmDel(btn,label,fn){
   const timer=setTimeout(()=>toast('刪除花比較久，請確認網路連線…',20000),15000);
   try{await fn(m=>{btn.textContent=m});clearTimeout(timer);toast('✅ 已刪除'+label);loadAdmin()}
   catch(e){clearTimeout(timer);console.error(e);btn.disabled=false;btn.textContent='刪除失敗，再試一次';toast('刪除失敗：'+((e&&(e.code||e.message))||'未知錯誤'),10000)}
+}
+/* ---------- 後台：辨識分類 ---------- */
+function unclassified(){return S.A.groups.flatMap(g=>g.sightings.filter(s=>s.valid&&!s.dogId&&s.thumb).map(s=>({s,g}))).sort((a,b)=>(b.s.shotAt||b.s.t)-(a.s.shotAt||a.s.t))}
+function renderClassify(){
+  const list=unclassified(),total=S.A.groups.reduce((n,g)=>n+g.sightings.filter(s=>s.valid).length,0);
+  $('#a-classify').innerHTML=`<div class="card"><h3 style="font-size:20px">辨識分類</h3><div class="small">把回報照片歸到對應的狗狗，地圖和名冊才會知道是哪一隻。目前 ${list.length} 張未分類（共 ${total} 筆有效回報）。</div>
+    <button class="btn sm ${AIM?'co':'ghost'}" style="margin-top:10px" data-act="aiClassifyAll" ${AIM&&list.length?'':'disabled'}>🤖 用 Gemini 自動分類全部</button>${AIM?'':'<div class="small" style="margin-top:6px">開啟 Firebase AI Logic（Gemini）後就能使用自動分類。</div>'}</div>
+  ${list.slice(0,40).map(({s,g})=>{const sg=s.aiSuggest||{},hit=g.dogs.find(d=>d.id===sg.matchId);
+    return `<div class="card"><div style="display:flex;gap:12px"><img src="${esc(s.thumb)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px;flex:none"><div style="flex:1;min-width:0"><b>${esc(fmtShot(s.shotAt||s.t))}</b><div class="small">${esc(g.info.teamName||g.code)} · ${esc(name(s.uid))} 回報 · <a href="${gmap(s.lat,s.lng)}" target="_blank" rel="noopener">位置</a></div>${sg.features||s.looks?`<div class="small">🤖 ${esc(sg.features||s.looks)}${hit?`<br>AI 猜是「${esc(hit.name)}」（${Math.round((+sg.conf||0)*100)}%）`:''}</div>`:''}</div></div>
+    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><select data-csel="${esc(g.code)}|${esc(s.id)}" style="flex:1;min-width:140px">${g.dogs.map(d=>`<option value="${esc(d.id)}" ${hit&&hit.id===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}<option value="__new" ${hit?'':'selected'}>＋ 新狗狗</option></select>
+    <input data-cname="${esc(g.code)}|${esc(s.id)}" placeholder="新狗狗名字" value="${esc(sg.name||'')}" style="flex:1;min-width:120px"><button class="btn sm co" data-act="classify" data-key="${esc(g.code)}|${esc(s.id)}">歸類</button></div></div>`}).join('')||'<div class="card small">全部都分類好了 🎉</div>'}`;
+}
+async function classifyOne(code,sid,dogId,newName,by){
+  const g=S.A.groups.find(x=>x.code===code),s=g&&g.sightings.find(x=>x.id===sid);if(!s)return false;
+  if(dogId==='__new'){
+    const nm=String(newName||'').trim().slice(0,12)||'新朋友';dogId=newId();
+    const sg=s.aiSuggest||{};const dog={name:nm,features:String(sg.features||s.looks||'').slice(0,60),tracker:null,lat:s.lat,lng:s.lng,createdAt:now(),by:S.uid};
+    if(!await write(()=>store.put(code,'dogs',dogId,dog)))return false;g.dogs.push({...dog,id:dogId});
+  }
+  if(!await write(()=>store.patch(code,'sightings',sid,{dogId,classifiedBy:by||S.uid,classifiedAt:now()})))return false;
+  s.dogId=dogId;return true;
+}
+async function aiClassifyAll(btn){
+  const list=unclassified();let done=0,made=0;
+  for(const {s,g} of list){
+    btn.textContent=`🤖 分類中… ${done+1}/${list.length}`;
+    try{
+      const blob=await (await fetch(s.thumb)).blob();
+      const dogs=g.dogs.slice(0,40).map(d=>({id:d.id,name:d.name,features:d.features||''}));
+      const t=await aiCall(`你是流浪狗辨識助手。照片中的狗是否和下列已登記狗狗中的某一隻是同一隻？比對毛色、花紋、體型、耳朵、尾巴與項圈。已登記：${JSON.stringify(dogs)}\n只回覆 JSON：{"isDog":true或false,"matchId":"id或null","matchConfidence":0到1,"features":"25字內外觀","suggestName":"新狗狗的2-3字暱稱"}`,blob);
+      const m=t.match(/\{[\s\S]*\}/),v=m?JSON.parse(m[0]):null;
+      if(v&&v.isDog){
+        s.aiSuggest={matchId:v.matchId||null,conf:+v.matchConfidence||0,features:String(v.features||'').slice(0,60),name:String(v.suggestName||'').slice(0,12)};
+        if(g.dogs.some(d=>d.id===v.matchId)&&(+v.matchConfidence||0)>=.7){if(await classifyOne(g.code,s.id,v.matchId,'','ai'))made++}
+      }
+    }catch(e){console.warn(e)}
+    done++;
+  }
+  toast(`AI 自動分類完成：${made} 張已歸類，其餘請手動確認（已附上 AI 建議）`,7000);renderClassify();
 }
 function renderAdminMissions(){
   const teamName=c=>{const g=S.A&&S.A.groups.find(x=>x.code===c);return g?(g.info.teamName||c):c};
@@ -1037,6 +1080,8 @@ document.addEventListener('click',async e=>{
   if(act==='copyUid'){try{await navigator.clipboard.writeText(S.uid);toast('已複製')}catch{toast(S.uid)}}
   if(act==='adminExit'){S.admin=false;S.view=null;render()}
   if(act==='aReload')loadAdmin();
+  if(act==='classify'){const [code,sid]=a.dataset.key.split('|');const sel=document.querySelector(`[data-csel="${CSS.escape(a.dataset.key)}"]`),nm=document.querySelector(`[data-cname="${CSS.escape(a.dataset.key)}"]`);a.disabled=true;if(await classifyOne(code,sid,sel.value,nm.value)){toast('已歸類');renderClassify()}else a.disabled=false}
+  if(act==='aiClassifyAll'){a.disabled=true;await aiClassifyAll(a)}
   if(act==='locate')locateMe();
   if(act==='walkStart')startWalk();
   if(act==='petTap')petTap();

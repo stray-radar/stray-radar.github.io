@@ -32,8 +32,9 @@ service cloud.firestore {
       match /sightings/{id} {
         allow read: if isMember(code) || isAdmin();
         allow create: if isMember(code) && request.resource.data.uid == request.auth.uid;
-        allow update: if (isMember(code) || isAdmin())
-                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flags']);
+        allow update: if ((isMember(code) || isAdmin())
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flags']))
+                      || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dogId', 'classifiedBy', 'classifiedAt', 'flags']));
         allow delete: if isAdmin();
       }
       match /{col}/{id} {

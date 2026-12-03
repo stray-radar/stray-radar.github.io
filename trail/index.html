@@ -223,7 +223,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 <section class="view" id="v-sos"></section>
 <section class="view" id="v-admin">
   <div class="row" style="margin-bottom:10px"><h2 style="margin:0">管理後台</h2><button class="btn sm ghost" data-act="adminExit">回到遊戲</button></div>
-  <div class="atabs" id="atabs"><button data-at="map">動物位置</button><button data-at="usage">隊伍與使用者</button><button data-at="missions">任務與活動</button><button data-at="sos">緊急電話</button></div>
+  <div class="atabs" id="atabs"><button data-at="map">動物位置</button><button data-at="usage">隊伍與使用者</button><button data-at="missions">任務與活動</button><button data-at="classify">辨識分類</button><button data-at="sos">緊急電話</button></div>
   <div class="row small" style="margin-bottom:8px"><span id="aStamp">尚未載入</span><button class="btn sm ghost" data-act="aReload">重新整理</button></div>
   <div id="a-map" hidden>
     <div class="fig" id="amapfig"><div id="amap" class="lmap" role="region" aria-label="所有隊伍的狗狗位置"></div><div class="mapbtns"><button class="mbtn" data-act="afitAll">看全部</button></div></div>
@@ -231,6 +231,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
     <div id="aDetail"></div><h2>全部動物</h2><div id="aDogs"></div>
   </div>
   <div id="a-usage" hidden></div>
+  <div id="a-classify" hidden></div>
   <div id="a-sos" hidden>
     <div class="card"><h3 style="font-size:21px">緊急求助電話</h3><p class="small">玩家按右上角「緊急求助」會看到這份名單，點「點此撥號」可直接打電話。可加入犬舍、學校校安、警衛室等。</p>
     <div id="sosEdit"></div>
@@ -281,6 +282,6 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script>window.APP_MODE="trail"</script>
-<script src="../firebase-config.js?v=29"></script>
-<script src="../app.js?v=29"></script>
+<script src="../firebase-config.js?v=30"></script>
+<script src="../app.js?v=30"></script>
 </body></html>
