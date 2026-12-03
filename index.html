@@ -91,10 +91,11 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 @media(prefers-reduced-motion:reduce){.petwalk,.pop{animation:none}}
 
 .rimg{display:block;width:100%;max-height:260px;object-fit:cover;border-radius:12px;margin-bottom:10px}
+.reportbox{background:light-dark(#fff4ef,#2a1d1a);border-radius:18px;padding:14px 14px 4px;margin-bottom:6px}
 .walkcard{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 10px}.walkbtn{background:#1f9d55;color:#fff}.walkon{display:flex;gap:10px;align-items:center;justify-content:space-between;width:100%}.walkchip{background:#e3f6ea;color:#14713c;font-weight:700}.x2{font-size:.7em;background:#1f9d55;color:#fff;border-radius:8px;padding:2px 8px;vertical-align:middle}
 .adminchip{border:0;cursor:pointer;background:var(--ink);color:var(--bg);font-weight:700}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
-.tabs div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:560px}
+.tabs div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;max-width:560px}
 .tabs button{font:500 13px "Noto Sans TC",sans-serif;color:var(--mut);background:none;border:0;padding:8px 0 10px;display:grid;justify-items:center;gap:2px;cursor:pointer;min-height:58px}
 .tabs button svg{width:26px;height:26px}
 .tabs button.on{color:var(--ink)}.tabs button.on svg{color:var(--co)}
@@ -173,6 +174,28 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 </section>
 
 <section class="view" id="v-map">
+  <div class="reportbox" id="reportBox">
+  <h2 style="margin-top:4px">看到狗狗了嗎？拍照回報</h2>
+  <p class="small">安全守則：保持距離拍照、不追逐不餵食、不進入私人或危險區域。</p>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+  <label class="drop"><input type="file" id="cam" accept="image/*" capture="environment"><div><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--co)" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg><div style="font-weight:700;margin-top:6px">現在拍照</div></div></label>
+  <label class="drop"><input type="file" id="file2"><div><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--sky)" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-6-6-9 9"/></svg><div style="font-weight:700;margin-top:6px">上傳照片</div><div class="small">保留定位標籤</div></div></label>
+  </div>
+  <p class="small" style="margin-top:8px"><b>上傳照片時：</b>Android 請選「檔案／我的檔案」→ DCIM → Camera（不要選「相簿」，會刪掉定位）；iPhone 選「照片圖庫」或「選擇檔案」都可以，若顯示沒有定位就改用「選擇檔案」。</p>
+  <p class="small" id="locTip">定位順序：照片自帶的定位標籤 → 手機目前位置 → 地圖手動點選。拍照前請確認相機有開「位置標籤／定位」。</p>
+  <div id="draft" hidden>
+    <div class="card prev"><img id="pImg" alt="回報照片預覽"><div class="meta" id="pMeta"></div></div>
+    <div id="aiBox" aria-live="polite"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" data-act="gps" id="gpsBtn">使用我現在的位置</button><button class="btn ghost sm" data-act="pick" id="pickBtn">在地圖上選擇地點</button></div>
+    <label class="f" for="dogSel">這是哪一隻？</label>
+    <select id="dogSel"></select>
+    <input id="newName" maxlength="12" placeholder="新狗狗的名字" hidden style="margin-top:8px">
+    <label class="check" id="confirmRow"><input type="checkbox" id="confirm"> 我確認照片中有狗狗</label>
+    <button class="btn co" style="width:100%" data-act="submit" id="subBtn">送出回報</button>
+  </div>
+  <div id="result"></div>
+  </div>
+  <h2>浪浪雷達地圖</h2>
   <div class="card walkcard" id="walkCard"></div>
   <div class="fig" id="mapfig"><div id="map" class="lmap" role="region" aria-label="狗狗位置地圖"></div>
     <div class="mapbtns"><button class="mbtn" data-act="locate" aria-label="移到我的位置">◎ 我的位置</button><button class="mbtn" data-act="fitAll">看全部</button></div>
@@ -194,29 +217,6 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
     <button class="btn" data-act="addDog">登記</button>
   </div>
   <div id="doglist"></div>
-</section>
-
-<section class="view" id="v-report">
-  <h2 style="margin-top:4px">拍照回報</h2>
-  <p class="small">看到狗狗就拍下來。系統讀取照片裡的 GPS 地點標籤來更新牠的位置，驗證通過就算完成一次外勤任務，拍到的狗狗卡片會升級。</p>
-  <p class="small">安全守則：保持距離拍照、不追逐不餵食、不進入私人或危險區域。</p>
-  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-  <label class="drop"><input type="file" id="cam" accept="image/*" capture="environment"><div><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--co)" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg><div style="font-weight:700;margin-top:6px">現在拍照</div></div></label>
-  <label class="drop"><input type="file" id="file2"><div><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--sky)" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-6-6-9 9"/></svg><div style="font-weight:700;margin-top:6px">上傳照片</div><div class="small">保留定位標籤</div></div></label>
-  </div>
-  <p class="small" style="margin-top:8px"><b>上傳照片時：</b>Android 請選「檔案／我的檔案」→ DCIM → Camera（不要選「相簿」，會刪掉定位）；iPhone 選「照片圖庫」或「選擇檔案」都可以，若顯示沒有定位就改用「選擇檔案」。</p>
-  <p class="small" id="locTip">定位順序：照片自帶的定位標籤 → 手機目前位置 → 地圖手動點選。拍照前請確認相機有開「位置標籤／定位」。</p>
-  <div id="draft" hidden>
-    <div class="card prev"><img id="pImg" alt="回報照片預覽"><div class="meta" id="pMeta"></div></div>
-    <div id="aiBox" aria-live="polite"></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" data-act="gps" id="gpsBtn">使用我現在的位置</button><button class="btn ghost sm" data-act="pick" id="pickBtn">在地圖上選擇地點</button></div>
-    <label class="f" for="dogSel">這是哪一隻？</label>
-    <select id="dogSel"></select>
-    <input id="newName" maxlength="12" placeholder="新狗狗的名字" hidden style="margin-top:8px">
-    <label class="check" id="confirmRow"><input type="checkbox" id="confirm"> 我確認照片中有狗狗</label>
-    <button class="btn co" style="width:100%" data-act="submit" id="subBtn">送出回報</button>
-  </div>
-  <div id="result"></div>
   <h2>最近回報</h2>
   <div class="card" id="recent"></div>
 </section>
@@ -258,9 +258,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 </section>
 
 <nav class="tabs" id="tabs" hidden><div>
-  <button data-tab="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-5"/></svg>雷達</button>
-  <button data-tab="report" class="cam"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg></span><span style="color:var(--mut)">回報</span></button>
   <button data-tab="base"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V9l8-5 8 5v11z"/><path d="M9 20v-6h6v6"/></svg>基地</button>
+  <button data-tab="map" class="cam"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg></span><span style="color:var(--mut)">雷達・回報</span></button>
   <button data-tab="sos" class="sostab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg>緊急</button>
 </div></nav>
 </div>
@@ -284,6 +283,6 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;fon
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="firebase-config.js?v=27"></script>
-<script src="app.js?v=27"></script>
+<script src="firebase-config.js?v=28"></script>
+<script src="app.js?v=28"></script>
 </body></html>

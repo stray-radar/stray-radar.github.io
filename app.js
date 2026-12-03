@@ -428,7 +428,7 @@ function getMap(el,main){
   if(main)m.on('click',e=>{
     if(!S.pick||!S.draft)return;
     S.draft.loc={lat:e.latlng.lat,lng:e.latlng.lng,manual:true};
-    S.pick=false;$('#mapfig').classList.remove('pick');S.tab='report';render();showDraft();
+    S.pick=false;$('#mapfig').classList.remove('pick');S.tab='map';render();showDraft();$('#reportBox').scrollIntoView({behavior:'smooth',block:'start'});
   });
   if(main)m.on('dragstart',()=>{o.userMoved=true;clearTimeout(o.um);o.um=setTimeout(()=>o.userMoved=false,30000)});
   MAPS[k]=o;return o;
@@ -967,7 +967,7 @@ function render(){
   if(v==='sos')renderSosView();
   document.querySelector('.sosbtn').hidden=!!S.code&&!S.admin;
   if(v==='admin')renderAdmin();
-  if(v==='report')renderRecent();
+  if(v==='map')renderRecent();
 }
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab]');if(t){if(S.battle)stopBattle();S.bDone=false;S.tab=t.dataset.tab;if(S.pick){S.pick=false;$('#mapfig').classList.remove('pick')}render();return}
@@ -986,8 +986,8 @@ document.addEventListener('click',async e=>{
   if(act==='create')createGroup();
   if(act==='join')joinGroup();
   if(act==='submit')submit();
-  if(act==='pick'){S.pick=true;S.tab='map';render();$('#mapfig').classList.add('pick');window.scrollTo(0,0);if(!S.draft.loc)locateMe()}
-  if(act==='cancelPick'){S.pick=false;$('#mapfig').classList.remove('pick');S.tab='report';render()}
+  if(act==='pick'){S.pick=true;S.tab='map';render();$('#mapfig').classList.add('pick');$('#mapfig').scrollIntoView({behavior:'smooth',block:'center'});if(!S.draft.loc)locateMe()}
+  if(act==='cancelPick'){S.pick=false;$('#mapfig').classList.remove('pick');render();$('#reportBox').scrollIntoView({behavior:'smooth',block:'start'})}
   if(act==='toggleAdd'){const f=$('#addDog');f.hidden=!f.hidden}
   if(act==='addDog'){
     const nm=$('#dName').value.trim().slice(0,12);if(!nm){toast('請輸入名字');return}
