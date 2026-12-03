@@ -7,6 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
+const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
 const SAMPLE_POS={'小黑':[23.5630,120.4705],'奶茶':[23.5655,120.4742],'斑斑':[23.5598,120.4724]};
@@ -476,7 +477,32 @@ $('#mKind').addEventListener('change',()=>{$('#mEvOnly').hidden=$('#mKind').valu
 
 const gmap=(lat,lng)=>`https://www.google.com/maps?q=${(+lat).toFixed(6)},${(+lng).toFixed(6)}`;
 function srcText(p){if(!p)return '尚無位置';if(p.src==='tracker')return '定位器即時 · '+ago(p.t);if(p.src==='photo')return '照片回報 · '+(now()-p.t>24*H?'拍攝於 '+fmtShot(p.t)+'（'+ago(p.t)+'）':ago(p.t));return '登記位置 · '+ago(p.t)}
+/* ---------- 足跡版：只顯示出沒地點與熱區 ---------- */
+const TRANGE={d1:['今天',24*H],d7:['7 天',7*24*H],d30:['30 天',30*24*H],all:['全部',Infinity]};
+function trailPts(sg){const lim=TRANGE[S.trange||'d7'][1];return sg.filter(s=>ok(s)&&s.lat!=null&&now()-(s.shotAt||s.t)<=lim).map(s=>({...s,when:s.shotAt||s.t}))}
+const ageCol=t=>{const a=now()-t;return a<24*H?'#ff5a36':a<7*24*H?'#ff9f43':'#8a9099'};
+function drawTrail(el,pts){
+  const o=getMap(el,el.id==='map');if(!o)return;const {m,layer}=o;
+  setTimeout(()=>m.invalidateSize(),0);layer.clearLayers();
+  // 熱區：每筆出沒畫一個半透明大圈，重疊越多顏色越深
+  for(const p of pts)L.circle([p.lat,p.lng],{radius:70,stroke:false,fillColor:ageCol(p.when),fillOpacity:.13,interactive:false}).addTo(layer);
+  for(const p of pts){
+    const mk=L.circleMarker([p.lat,p.lng],{radius:7,color:'#fff',weight:2,fillColor:ageCol(p.when),fillOpacity:.95}).addTo(layer);
+    mk.bindPopup(`${p.thumb?`<img src="${esc(p.thumb)}" style="width:140px;border-radius:8px;display:block;margin-bottom:4px">`:''}<b>${esc(fmtShot(p.when))}</b><br>${esc(ago(p.when))}${p.looks?'<br>'+esc(p.looks):''}`);
+  }
+  if(el.id==='map'&&S.draft&&S.draft.loc&&!S.pick)L.circleMarker([S.draft.loc.lat,S.draft.loc.lng],{radius:9,color:'#15171a',weight:3,fillColor:'#fff',fillOpacity:.9}).addTo(layer);
+  if(!o.fitted&&pts.length){o.fitted=true;if(pts.length===1)m.setView([pts[0].lat,pts[0].lng],17);else m.fitBounds(pts.map(p=>[p.lat,p.lng]),{padding:[40,40],maxZoom:17})}
+}
+function renderTrailMap(){
+  setTimeout(renderWalk,0);
+  const pts=trailPts(S.sightings).sort((a,b)=>b.when-a.when);
+  drawTrail($('#map'),pts);
+  const chips=Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('');
+  $('#detail').innerHTML=`<div class="trange">${chips}</div><div class="small">${pts.length} 筆出沒紀錄。圈圈重疊越多、顏色越深，代表狗狗越常出現；點小圓點可以看照片和時間。</div>`;
+  $('#doglist').innerHTML=pts.length?pts.slice(0,30).map(p=>`<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="">`:''}<div style="flex:1"><b>${esc(fmtShot(p.when))}</b> <span class="small">（${esc(ago(p.when))}）</span><div class="small">${p.looks?esc(p.looks)+' · ':''}${esc(who(p.uid))} 回報</div></div><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a></div>`).join(''):'<div class="card small">這段時間還沒有出沒紀錄。看到狗狗就拍照回報吧！</div>';
+}
 function renderMap(){
+  if(TRAIL)return renderTrailMap();
   setTimeout(renderWalk,0);
   const dogs=S.dogs.slice().sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
   $('#doglist').innerHTML=dogs.length?dogs.map(d=>{const p=dogPos(d),c=p?(p.src==='tracker'?'var(--sky)':now()-p.t>24*H?'var(--off)':'var(--co)'):'var(--off)';
@@ -581,6 +607,7 @@ const onFile=async e=>{
 };
 $('#file2').addEventListener('change',onFile);$('#cam').addEventListener('change',onFile);
 function fillDogSel(){
+  if(TRAIL){const lb=document.querySelector('label[for=dogSel]');if(lb)lb.hidden=true;$('#dogSel').hidden=true;$('#dogSel').innerHTML='<option value="__none">（足跡版不分辨個別狗狗）</option>';$('#dogSel').value='__none';$('#newName').hidden=true;$('#confirmRow').hidden=!!(S.draft&&S.draft.aiState==='done'&&S.draft.ai);return}
   const sel=$('#dogSel'),cur=sel.value;
   const opts=[].concat(S.dogs.map(d=>[d.id,d.name]),[['__new','新狗狗（第一次見到）'],['__none','不確定']]);
   sel.innerHTML=opts.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('');
@@ -624,7 +651,7 @@ function identify(dr){
   dr.aiP.then(v=>{
     if(S.draft!==dr)return;
     dr.ai=v;dr.aiState=v?'done':'fail';
-    if(v&&v.isDog){
+    if(v&&v.isDog&&!TRAIL){
       const hit=S.dogs.find(x=>x.id===v.matchId);
       const sel=$('#dogSel');
       if(!dr.userPicked){
@@ -644,6 +671,7 @@ function renderAi(){
     :d.aiState==='fail'?'<div class="aibox small">AI 辨識暫時無法使用，請手動選擇是哪一隻，並勾選確認照片中有狗狗。</div>'
     :!v?'':!v.isDog?`<div class="aibox bad">🤖 AI 沒有在照片中看到狗狗${v.reason?'：'+esc(v.reason):''}</div>`
     :(()=>{const hit=S.dogs.find(x=>x.id===v.matchId),mc=Math.round((+v.matchConfidence||0)*100);
+      if(TRAIL)return `<div class="aibox">🤖 <b>AI 辨識</b>：照片中有狗狗。${esc(v.features||'')}</div>`;
       return `<div class="aibox">🤖 <b>AI 辨識</b>：${esc(v.features||'')}<br>${hit&&mc>=55?`最像已登記的「<b>${esc(hit.name)}</b>」（相似度 ${mc}%），已幫你選好`:`看起來是<b>新狗狗</b>${v.suggestName?'，建議暱稱「'+esc(v.suggestName)+'」':''}`}<div class="small">不對的話，直接在下方改選就好。</div></div>`})();
   $('#confirmRow').hidden=d.aiState==='done'&&!!v;
 }
@@ -653,7 +681,7 @@ async function submit(){
   const btn=$('#subBtn');btn.disabled=true;btn.textContent='審核中…';
   let ai=null;
   if(d.aiP){btn.textContent='等待 AI 辨識…';ai=await d.aiP;if(ai&&!ai.looks)ai.looks=ai.features}
-  let valid=true,reason='',dogId=$('#dogSel').value,newDog=false,bonus=false;
+  let valid=true,reason='',dogId=TRAIL?'__none':$('#dogSel').value,newDog=false,bonus=false;
   const dup=S.sightings.some(s=>s.hash===d.hash&&s.valid);
   if(dup){valid=false;reason='這張照片已經回報過了'}
   else if(ai){if(!ai.isDog||(+ai.confidence||0)<.6){valid=false;reason=String(ai.reason||'AI 沒有在照片中看到狗狗')}}
@@ -711,9 +739,10 @@ function renderBase(){
     <div class="small" style="margin:8px 0">散步每 150 公尺撿一個素材；散步中回報再送 🦴。做成點心和玩具送給吉祥物，基地就會成長。</div>
     ${RECIPES.map(rc=>{const can=Object.entries(rc.cost).every(([k,n])=>inv[k]>=n);return `<div class="feed"><span style="font-size:26px">${rc.icon}</span><div style="flex:1"><b>${rc.name}</b><div class="small">${matStr(rc.cost)} → 吉祥物 +${rc.xp} 經驗</div></div><button class="btn sm ${can?'co':'ghost'}" data-act="craft" data-id="${rc.id}" ${can?'':'disabled'}>製作</button></div>`}).join('')}</div>`})()}
   ${missionBoard()}
-  <h2>守護犬卡片</h2>
-  ${G.cards.length?G.cards.map((c,i)=>`<div class="card dog" style="cursor:default"><span class="av" style="background:var(--co)">${esc((c.d.name||'?').slice(0,1))}</span><span class="t"><span class="n">${esc(c.d.name)}</span><span class="tag">Lv ${c.lv}</span><br><span class="small">被拍到 ${c.shots} 次 · 強化 ${c.ups} 次</span></span><button class="btn sm ghost" data-act="up" data-id="${esc(c.d.id)}" ${G.cans>=3?'':'disabled'}>強化 3罐</button></div>`).join(''):'<div class="card small">還沒有守護犬。去拍照回報第一隻狗狗吧！</div>'}
+  ${TRAIL?'':`  <h2>守護犬卡片</h2>
+  \${G.cards.length?G.cards.map((c,i)=>\`<div class="card dog" style="cursor:default"><span class="av" style="background:var(--co)">\${esc((c.d.name||'?').slice(0,1))}</span><span class="t"><span class="n">\${esc(c.d.name)}</span><span class="tag">Lv \${c.lv}</span><br><span class="small">被拍到 \${c.shots} 次 · 強化 \${c.ups} 次</span></span><button class="btn sm ghost" data-act="up" data-id="\${esc(c.d.id)}" \${G.cans>=3?'':'disabled'}>強化 3罐</button></div>\`).join(''):'<div class="card small">還沒有守護犬。去拍照回報第一隻狗狗吧！</div>'}
   <p class="small">每拍到一次，那隻狗狗的守護犬卡片就升一級；也可以用 3 個罐頭強化。每次有效回報 +2 罐頭；幫斷線定位器的狗狗補位再 +2。每人每日前 10 次滿額獎勵。</p>
+`}
   <h2>本週功臣</h2><div class="card">${top.length?top.map(([u,x],i)=>`<div class="feed"><span class="av" style="width:34px;height:34px;font-size:16px;background:${['var(--sun)','var(--sky)','var(--co)'][i]||'var(--off)'}">${i+1}</span><div style="flex:1">${esc(who(u))}</div><b>${x} 經驗</b></div>`).join(''):'<div class="small">還沒有人貢獻，去拍第一張吧！</div>'}</div><div id="teamPart"></div>`;
   renderTeam();
 }
@@ -817,6 +846,7 @@ function renderAdmin(){
   if(S.aTab==='usage')renderUsage();
 }
 function renderAdminMap(){
+  if(TRAIL){const pts=trailPts(S.A.groups.flatMap(g=>g.sightings));drawTrail($('#amap'),pts);$('#aDogs').innerHTML=`<div class="card small">足跡版：顯示所有隊伍 ${pts.length} 筆出沒紀錄（依上方時間範圍）。</div>`;$('#aDetail').innerHTML=`<div class="trange">${Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('')}</div>`;return}
   const pts=adminPoints().sort((a,b)=>a.t-b.t);
   drawMap($('#amap'),pts,false);
   $('#aDogs').innerHTML=pts.length?pts.map(p=>{const old=p.src!=='tracker'&&now()-p.t>24*H,c=p.src==='tracker'?'var(--sky)':old?'var(--off)':'var(--co)';
@@ -966,6 +996,7 @@ function render(){
   if(v==='base')renderBase();
   if(v==='sos')renderSosView();
   document.querySelector('.sosbtn').hidden=!!S.code&&!S.admin;
+  if(TRAIL&&!document.getElementById('trailTag'))document.querySelector('header h1').insertAdjacentHTML('beforeend','<small id="trailTag" class="ttag">足跡版</small>')
   if(v==='admin')renderAdmin();
   if(v==='map')renderRecent();
 }
@@ -973,6 +1004,7 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab]');if(t){if(S.battle)stopBattle();S.bDone=false;S.tab=t.dataset.tab;if(S.pick){S.pick=false;$('#mapfig').classList.remove('pick')}render();return}
   if(e.target.id==='sos'){$('#sos').hidden=true;return}
   if(e.target.id==='locHelp'){e.target.remove();return}
+  const tr=e.target.closest('[data-trange]');if(tr){S.trange=tr.dataset.trange;const mo=MAPS[S.view==='admin'?'amap':'map'];if(mo)mo.fitted=false;S.view==='admin'?renderAdminMap():renderMap();return}
   const isc=e.target.closest('[data-isc]');if(isc){S.isl={scene:isc.dataset.isc,edit:false,sel:null};renderIsland();return}
   const at=e.target.closest('[data-at]');if(at){S.aTab=at.dataset.at;if(at.dataset.at==='sos')S.sosDraft=null;renderAdmin();if(!S.A&&!['missions','sos'].includes(S.aTab))loadAdmin();return}
   const as=e.target.closest('[data-asel]');if(as){S.aSel=as.dataset.asel;renderAdminMap();$('#amapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
@@ -1017,7 +1049,7 @@ document.addEventListener('click',async e=>{
   if(act==='craft'){const rc=RECIPES.find(x=>x.id===a.dataset.id),inv=inventory();if(rc&&Object.entries(rc.cost).every(([k,n])=>inv[k]>=n)){a.disabled=true;if(await write(()=>store.put(S.code,'crafts',newId(),{uid:S.uid,t:now(),recipe:rc.id,cost:rc.cost,xp:rc.xp})))toast(rc.icon+' 做好了'+rc.name+'！吉祥物很開心，+'+rc.xp+' 經驗')}}
   if(act==='walkStop')stopWalk();
   if(act==='locHelpClose'){const m=$('#locHelp');m&&m.remove()}
-  if(act==='fitAll')fitAll($('#map'),points());
+  if(act==='fitAll')fitAll($('#map'),TRAIL?trailPts(S.sightings):points());
   if(act==='afitAll'&&S.A)fitAll($('#amap'),adminPoints());
   if(act==='sos'){renderSos();$('#sos').hidden=false;$('.sheetx').focus()}
   if(act==='sosClose')$('#sos').hidden=true;
@@ -1048,7 +1080,7 @@ let deferredPrompt=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;$('#installBtn').hidden=false});
 const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent),standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 if(isIOS&&!standalone)$('#iosTip').hidden=false;
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register(TRAIL?'../sw.js':'sw.js').catch(()=>{});
 $('#nick').value=ls.get('lr_nick')||'';
 render();
 (async()=>{
