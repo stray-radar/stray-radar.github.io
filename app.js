@@ -37,7 +37,7 @@ const DEFAULT_CONTACTS=[
 const contacts=()=>(S.contacts&&S.contacts.length?S.contacts:DEFAULT_CONTACTS);
 const telOf=p=>String(p||'').replace(/[^\d+#*]/g,'');
 function renderSos(){
-  $('#sosList').innerHTML=contacts().map(c=>`<div class="sos"><b>${esc(c.name)}</b><span class="ph">${esc(c.phone)}</span>${c.desc?`<span class="small">${esc(c.desc)}</span>`:''}<a href="tel:${esc(telOf(c.phone))}">點此撥號 ›</a></div>`).join('');
+  $('#sosList').innerHTML=contacts().map(c=>`<a class="sos" href="tel:${esc(telOf(c.phone))}" aria-label="撥打 ${esc(c.name)} ${esc(c.phone)}"><b>${esc(c.name)}</b><span class="ph">📞 ${esc(c.phone)}</span>${c.desc?`<span class="small">${esc(c.desc)}</span>`:''}</a>`).join('');
 }
 const AID=`<details class="aid" open><summary>被抓傷、咬傷後怎麼做？</summary><ol>
   <li>先離開現場到安全處，不要追打或靠近那隻狗。</li>
@@ -47,7 +47,7 @@ const AID=`<details class="aid" open><summary>被抓傷、咬傷後怎麼做？<
   <li>大量出血、傷口很深或無法自行就醫，請直接撥 119。</li></ol></details>`;
 function renderSosView(){
   $('#v-sos').innerHTML=`<div class="sospage"><h2 style="margin:4px 0 6px;color:#b23a2a">＋ 緊急求助</h2><p style="margin:0 0 12px">正在被追咬或有人受傷，請先到安全的地方，再直接打電話求助。</p>
-  <div class="sosgrid">${contacts().map(c=>`<div class="sos"><b>${esc(c.name)}</b><span class="ph">${esc(c.phone)}</span>${c.desc?`<span class="small">${esc(c.desc)}</span>`:''}<a href="tel:${esc(telOf(c.phone))}">點此撥號 ›</a></div>`).join('')}</div>${AID}</div>`;
+  <div class="sosgrid">${contacts().map(c=>`<a class="sos" href="tel:${esc(telOf(c.phone))}" aria-label="撥打 ${esc(c.name)} ${esc(c.phone)}"><b>${esc(c.name)}</b><span class="ph">📞 ${esc(c.phone)}</span>${c.desc?`<span class="small">${esc(c.desc)}</span>`:''}</a>`).join('')}</div>${AID}</div>`;
 }
 function renderSosEdit(){
   const list=S.sosDraft||(S.sosDraft=contacts().map(c=>({...c})));
