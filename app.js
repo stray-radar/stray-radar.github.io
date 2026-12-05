@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=38;
+const APP_VER=39;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -1199,6 +1199,8 @@ render();
   if(!F&&/[?&]mockai/.test(location.search))AIM={names:['mock'],i:0,get:()=>({generateContent:async()=>{await new Promise(r=>setTimeout(r,400));return {response:{text:()=>window.__aiReply||'{}'}}}})};
   await checkAdmin();
   subGlobal();
+  // 網址加 #admin 直接進後台
+  if(location.hash==='#admin')setTimeout(()=>{if(S.isAdmin){S.admin=true;render();if(!S.A)loadAdmin()}else adminLogin()},900);
   let after='';try{after=sessionStorage.getItem('lr_after')||'';sessionStorage.removeItem('lr_after')}catch{}
   if(after&&F){setTimeout(()=>{if(S.redirErr)authErrBox(S.redirErr,after);else if(AUTH.currentUser&&!AUTH.currentUser.isAnonymous)afterGoogle(after==='restore'?'bind':after)},300)}
   let saved=ls.get('lr_code');
