@@ -7,12 +7,12 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=39;
+const APP_VER=40;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
 const SAMPLE_POS={'小黑':[23.5630,120.4705],'奶茶':[23.5655,120.4742],'斑斑':[23.5598,120.4724]};
-const S={code:null,group:null,dogs:[],sightings:[],upgrades:[],clears:[],walks:[],crafts:[],members:[],layout:{},isl:{scene:'island',edit:false,sel:null},drag:null,tab:'map',sel:null,pick:false,draft:null,uid:'me',names:{},mode:'loading',aiImg:false,loaded:false,view:null,readonly:false,battle:null,missions:[],signups:[],bonuses:[],contacts:null,isAdmin:false,admin:false,aTab:'map',A:null,aSel:null};
+const S={code:null,group:null,dogs:[],sightings:[],upgrades:[],clears:[],walks:[],crafts:[],members:[],layout:{},isl:{scene:'island',edit:false,sel:null},drag:null,tab:'map',sel:null,pick:false,draft:null,uid:'me',names:{},mode:'loading',aiImg:false,loaded:false,view:null,readonly:false,battle:null,missions:[],signups:[],bonuses:[],contacts:null,isAdmin:false,admin:false,aTab:'reports',A:null,aSel:null};
 let F=null,AIM=null,unsubs=[];
 const toast=(m,ms=2600)=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',ms)};
 const ls={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
@@ -878,7 +878,7 @@ function adminPoints(){
 }
 function renderAdmin(){
   document.querySelectorAll('#atabs button').forEach(b=>b.classList.toggle('on',b.dataset.at===S.aTab));
-  for(const k of ['map','usage','missions','sos','classify'])$('#a-'+k).hidden=k!==S.aTab;
+  for(const k of ['reports','map','usage','missions','sos','classify'])$('#a-'+k).hidden=k!==S.aTab;
   if(S.aTab==='classify'&&S.A)renderClassify();
   if(S.aTab==='sos'&&!document.activeElement.closest('#sosEdit'))renderSosEdit();
   $('#mEvOnly').hidden=$('#mKind').value!=='event';$('#mPhOnly').hidden=$('#mKind').value==='event';
@@ -887,16 +887,16 @@ function renderAdmin(){
   $('#aStamp').textContent=`資料時間 ${new Date(S.A.at).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'})} · ${S.A.groups.length} 支隊伍`;
   if(S.aTab==='map')renderAdminMap();
   if(S.aTab==='usage')renderUsage();
+  if(S.aTab==='reports')renderReports();
 }
 function renderAdminMap(){
   const heat=TRAIL?trailPts(S.A.groups.flatMap(g=>g.sightings)):null;
   const pts=adminPoints().sort((a,b)=>a.t-b.t);
-  drawMap($('#amap'),pts,false);
-  if(heat&&MAPS.amap){for(const p of heat)L.circle([p.lat,p.lng],{radius:70,stroke:false,fillColor:ageCol(p.when),fillOpacity:.13,interactive:false}).addTo(MAPS.amap.layer)}
+  if(heat)drawTrail($('#amap'),heat);else drawMap($('#amap'),pts,false);
   $('#aDogs').innerHTML=pts.length?pts.map(p=>{const old=p.src!=='tracker'&&now()-p.t>24*H,c=p.src==='tracker'?'var(--sky)':old?'var(--off)':'var(--co)';
     return `<button class="card dog ${S.aSel===p.key?'sel':''}" data-asel="${esc(p.key)}"><span class="av" style="background:${c}">${esc((p.dog.name||'?').slice(0,1))}</span><span class="t"><span class="n">${esc(p.dog.name)}</span><span class="tag">${esc(p.g.info.teamName||p.g.code)}</span>${old?'<span class="tag bad">需要有人去看看</span>':''}<br><span class="small">${esc(srcText(p))}</span></span></button>`}).join(''):'<div class="card small">目前沒有任何狗狗資料。</div>';
   const p=pts.find(x=>x.key===S.aSel);
-  const rangeChips=heat?`<div class="trange">${Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('')}</div><div class="small">圖釘是已分類的狗狗，淡色圈圈是出沒熱區（${heat.length} 筆）。</div>`:'';
+  const rangeChips=heat?`<div class="trange">${Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('')}</div><div class="small">所有隊伍的回報照片（${heat.length} 筆）。紅色小圈是回報地點，今天回報越多顏色越深。</div>`:'';
   $('#aDetail').innerHTML=rangeChips+(p?`<div class="card"><div class="row"><h3 style="font-size:22px">${esc(p.dog.name)}</h3><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">在 Google 地圖開啟</a></div>
     <div>${esc(srcText(p))} · 隊伍：${esc(p.g.info.teamName||'')}（${esc(p.g.code)}）</div>${p.dog.features?`<div class="small">特徵：${esc(p.dog.features)}</div>`:''}
     <div class="small">座標 ${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}${p.dog.tracker?' · 定位器 '+esc(p.dog.tracker.id)+(p.tr&&p.tr.online?' 在線':' 斷線'):''}</div>
@@ -957,6 +957,23 @@ async function confirmDel(btn,label,fn){
   const timer=setTimeout(()=>toast('刪除花比較久，請確認網路連線…',20000),15000);
   try{await fn(m=>{btn.textContent=m});clearTimeout(timer);toast('✅ 已刪除'+label);loadAdmin()}
   catch(e){clearTimeout(timer);console.error(e);btn.disabled=false;btn.textContent='刪除失敗，再試一次';toast('刪除失敗：'+((e&&(e.code||e.message))||'未知錯誤'),10000)}
+}
+/* ---------- 後台：所有回報 ---------- */
+const RFILT={all:'全部',today:'今天',d7:'7 天',uncls:'未分類',bad:'未通過'};
+function renderReports(){
+  const f=S.rFilt||'all',day0=new Date().setHours(0,0,0,0),wk=now()-7*24*H;
+  const all=S.A.groups.flatMap(g=>g.sightings.map(s=>({s,g}))).sort((a,b)=>b.s.t-a.s.t);
+  const L2=all.filter(({s})=>f==='all'||(f==='today'&&s.t>=day0)||(f==='d7'&&s.t>=wk)||(f==='uncls'&&s.valid&&!s.dogId)||(f==='bad'&&!s.valid));
+  const cnt=k=>all.filter(({s})=>k==='all'||(k==='today'&&s.t>=day0)||(k==='d7'&&s.t>=wk)||(k==='uncls'&&s.valid&&!s.dogId)||(k==='bad'&&!s.valid)).length;
+  const reporters=new Set(all.filter(({s})=>s.t>=day0).map(({s})=>s.uid)).size;
+  const st=(s,g)=>{const flagged=(s.flags||[]).some(x=>x!==s.uid);const d=s.dogId&&g.dogs.find(x=>x.id===s.dogId);
+    if(!s.valid)return `<span class="tag bad">未通過${s.reason?'：'+esc(s.reason):''}</span>`;
+    if(flagged)return '<span class="tag bad">被檢舉</span>';
+    return d?`<span class="tag ok">已分類：${esc(d.name)}${s.classifiedBy==='ai'?' 🤖':''}</span>`:'<span class="tag">未分類</span>'};
+  $('#a-reports').innerHTML=`<div class="kpis"><div class="stat"><b>${cnt('today')}</b><span class="small">今日回報</span></div><div class="stat"><b>${reporters}</b><span class="small">今日回報人數</span></div><div class="stat"><b>${cnt('d7')}</b><span class="small">7 日回報</span></div><div class="stat"><b>${cnt('uncls')}</b><span class="small">待分類</span></div></div>
+  <div class="trange">${Object.entries(RFILT).map(([k,l])=>`<button class="mbtn ${f===k?'on':''}" data-rfilt="${k}">${l}（${cnt(k)}）</button>`).join('')}</div>
+  ${L2.slice(0,100).map(({s,g})=>`<div class="card feed rfeed">${s.thumb?`<img src="${esc(s.thumb)}" alt="" data-zoom="${esc(s.thumb)}">`:'<span class="tdot">🐕</span>'}<div style="flex:1;min-width:0"><b>${esc(name(s.uid))}</b> <span class="small">· ${esc(g.info.teamName||g.code)}</span><div class="small">回報 ${esc(ago(s.t))}${s.shotAt&&Math.abs(s.shotAt-s.t)>10*60*1000?' · 拍攝於 '+esc(fmtShot(s.shotAt)):''}</div><div class="small">${{exif:'📷 照片定位',device:'📱 手機定位',manual:'👆 手動點選'}[s.locSrc]||'📍 定位'}${s.walkId?' · 🚶 散步中':''}${s.lat!=null?` · <a href="${gmap(s.lat,s.lng)}" target="_blank" rel="noopener">看位置</a>`:''}</div><div style="margin-top:4px">${st(s,g)}${s.looks?` <span class="small">🤖 ${esc(s.looks)}</span>`:''}</div></div></div>`).join('')||'<div class="card small">這個篩選沒有回報。</div>'}
+  ${L2.length>100?`<p class="small">只顯示最新 100 筆（共 ${L2.length} 筆）。</p>`:''}<p class="small">每隊讀取最近 300 筆回報；按右上「重新整理」可更新。點照片可放大。</p>`;
 }
 /* ---------- 後台：辨識分類 ---------- */
 function unclassified(){return S.A.groups.flatMap(g=>g.sightings.filter(s=>s.valid&&!s.dogId&&s.thumb).map(s=>({s,g}))).sort((a,b)=>(b.s.shotAt||b.s.t)-(a.s.shotAt||a.s.t))}
@@ -1091,6 +1108,8 @@ document.addEventListener('click',async e=>{
   const tvb=e.target.closest('[data-tview]');if(tvb){S.tview=tvb.dataset.tview;renderTrailMap();if(S.tview==='map')$('#mapfig').scrollIntoView({behavior:'smooth',block:'center'});return}
   const tr=e.target.closest('[data-trange]');if(tr){S.trange=tr.dataset.trange;const mo=MAPS[S.view==='admin'?'amap':'map'];if(mo)mo.fitted=false;S.view==='admin'?renderAdminMap():renderMap();return}
   const isc=e.target.closest('[data-isc]');if(isc){S.isl={scene:isc.dataset.isc,edit:false,sel:null};renderIsland();return}
+  const rf=e.target.closest('[data-rfilt]');if(rf){S.rFilt=rf.dataset.rfilt;renderReports();return}
+  const zm=e.target.closest('[data-zoom]');if(zm){const b=document.createElement('div');b.className='sheet';b.innerHTML=`<div class="sheetbox" style="padding:8px" data-act="zoomClose"><img src="${zm.dataset.zoom}" style="width:100%;border-radius:12px;display:block" alt=""></div>`;b.addEventListener('click',()=>b.remove());document.body.append(b);return}
   const at=e.target.closest('[data-at]');if(at){S.aTab=at.dataset.at;if(at.dataset.at==='sos')S.sosDraft=null;renderAdmin();if(!S.A&&!['missions','sos'].includes(S.aTab))loadAdmin();return}
   const as=e.target.closest('[data-asel]');if(as){S.aSel=as.dataset.asel;renderAdminMap();$('#amapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
   const sel=e.target.closest('[data-sel]');if(sel){S.sel=sel.dataset.sel;renderMap();$('#mapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
@@ -1162,6 +1181,7 @@ document.addEventListener('click',async e=>{
   if(act==='leave'){saveMe(null);unsubs.forEach(f=>f());unsubs=[];S.code=null;ls.set('lr_code',null);S.group=null;S.dogs=[];S.sightings=[];S.upgrades=[];S.clears=[];S.members=[];S.sel=null;stopBattle();stStep('stChoose');render()}
 });
 setInterval(()=>{if(S.view==='map'&&!S.pick)renderMap();if(S.view==='admin'&&S.aTab==='map'&&S.A)renderAdminMap()},15000);
+setInterval(()=>{if(S.admin&&S.A&&S.aTab==='reports'&&!document.hidden)loadAdmin()},60000);
 
 let deferredPrompt=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;$('#installBtn').hidden=false});
