@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=41;
+const APP_VER=42;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -655,11 +655,29 @@ function autoLocate(dr,btn){
   navigator.geolocation.getCurrentPosition(p=>{if(btn)btn.disabled=false;if(S.draft!==dr)return;dr.loc={lat:p.coords.latitude,lng:p.coords.longitude,manual:false,src:'device',acc:Math.round(p.coords.accuracy)};showDraft()},
     e=>{if(btn)btn.disabled=false;$('#gpsBtn').textContent='使用我現在的位置';locHelp(e)},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
 }
+// 備援：自己的解析器讀不到時，再用 ExifReader（支援 JPEG/HEIC/PNG/WebP/AVIF，含 XMP 裡的 GPS）多讀一次
+let ERP=null;
+function loadExifReader(){
+  if(window.ExifReader)return Promise.resolve(window.ExifReader);
+  return ERP||(ERP=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/exifreader@4.57.0/dist/exif-reader.js';sc.async=true;sc.onload=()=>window.ExifReader?ok(window.ExifReader):no(new Error('no ExifReader'));sc.onerror=()=>{ERP=null;no(new Error('load fail'))};document.head.append(sc);setTimeout(()=>no(new Error('timeout')),6000)}));
+}
+async function exifFallback(buf,ex){
+  try{
+    const ER=await loadExifReader(),tg=ER.load(buf,{expanded:true});
+    const g=tg.gps||{};let lat=+g.Latitude,lng=+g.Longitude;
+    if(!(isFinite(lat)&&isFinite(lng))||(lat===0&&lng===0)){const x=tg.xmp||{};const p=v=>{const m=String(v&&(v.description||v.value)||'').match(/(\d+),([\d.]+)([NSEW])/);return m?(+m[1]+ +m[2]/60)*(/[SW]/.test(m[3])?-1:1):NaN};lat=p(x.GPSLatitude);lng=p(x.GPSLongitude)}
+    const out={...ex};
+    if(isFinite(lat)&&isFinite(lng)&&!(lat===0&&lng===0)&&ex.lat==null){out.lat=lat;out.lng=lng}
+    if(!ex.time){const e=tg.exif||{},d=(e.DateTimeOriginal||e.DateTimeDigitized||e.DateTime||{}).description;const m=d&&String(d).match(/(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/);if(m)out.time=new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]).getTime()}
+    return out;
+  }catch(e){console.warn('ExifReader',e);return ex}
+}
 const onFile=async e=>{
   const f=e.target.files[0];if(!f)return;$('#result').innerHTML='';
   if(f.type&&!/^image\//.test(f.type)){toast('這不是照片檔，請選 JPG 照片');e.target.value='';return}
   try{
-    const buf=await f.arrayBuffer(),ex=readExif(buf)||{},img=await loadImg(f);
+    const buf=await f.arrayBuffer(),img=await loadImg(f);let ex=readExif(buf)||{};
+    if(ex.lat==null||!ex.time)ex=await exifFallback(buf,ex);
     S.draft={hash:hashBuf(buf),thumb:shrink(img,180,.58),preview:shrink(img,800,.8),small:await shrink(img,640,.78,true),time:ex.time||null,loc:ex.lat!=null?{lat:ex.lat,lng:ex.lng,manual:false,src:'exif'}:null,exif:ex.lat!=null,from:e.target.id};
     showDraft();identify(S.draft);
     // 照片沒有定位標籤時：先用拍攝時間對照走過的路線，再不行才用手機目前定位
