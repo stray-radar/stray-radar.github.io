@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=40;
+const APP_VER=41;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -622,6 +622,33 @@ const hashBuf=buf=>{const b=new Uint8Array(buf);let h=2166136261;const n=Math.mi
 const loadImg=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f)});
 const shrink=(img,max,q,blob)=>{const r=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*r);c.height=Math.round(img.naturalHeight*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return blob?new Promise(ok=>c.toBlob(ok,'image/jpeg',q)):c.toDataURL('image/jpeg',q)};
 
+/* ---------- 位置紀錄：用拍攝時間對照走過的路線 ---------- */
+// 瀏覽器拿到的照片常被系統拿掉 GPS，但「拍攝時間」通常還在。
+// App 開著時（尤其散步中）把手機位置記在這台手機上，之後就能用拍攝時間反查當時在哪。
+const LOGKEY='lr_loclog';
+function logLoc(lat,lng,acc){
+  if(lat==null||(acc&&acc>80))return;
+  let a=[];try{a=JSON.parse(localStorage.getItem(LOGKEY)||'[]')}catch{}
+  const t=now(),last=a[a.length-1];
+  if(last&&t-last.t<20000&&hav(last,{lat,lng})<15)return;
+  a.push({lat:+lat.toFixed(6),lng:+lng.toFixed(6),t});
+  a=a.filter(p=>t-p.t<3*24*H).slice(-1500);
+  try{localStorage.setItem(LOGKEY,JSON.stringify(a))}catch{}
+}
+function locAtTime(t){
+  if(!t)return null;
+  let a=[];try{a=JSON.parse(localStorage.getItem(LOGKEY)||'[]')}catch{}
+  if(S.walk&&S.walk.pts)a=a.concat(S.walk.pts);
+  if(!a.length)return null;a.sort((x,y)=>x.t-y.t);
+  let before=null,after=null;for(const p of a){if(p.t<=t)before=p;else{after=p;break}}
+  const W=5*60*1000;
+  if(before&&after&&t-before.t<=W*2&&after.t-t<=W*2&&after.t-before.t>0){const k=(t-before.t)/(after.t-before.t);return {lat:before.lat+(after.lat-before.lat)*k,lng:before.lng+(after.lng-before.lng)*k,gap:Math.min(t-before.t,after.t-t)}}
+  const n=[before,after].filter(Boolean).sort((x,y)=>Math.abs(x.t-t)-Math.abs(y.t-t))[0];
+  return n&&Math.abs(n.t-t)<=W?{lat:n.lat,lng:n.lng,gap:Math.abs(n.t-t)}:null;
+}
+if(navigator.geolocation){const g=navigator.geolocation,gc=g.getCurrentPosition.bind(g),wp=g.watchPosition.bind(g);
+  g.getCurrentPosition=(ok,no,o)=>gc(p=>{logLoc(p.coords.latitude,p.coords.longitude,p.coords.accuracy);ok&&ok(p)},no,o);
+  g.watchPosition=(ok,no,o)=>wp(p=>{logLoc(p.coords.latitude,p.coords.longitude,p.coords.accuracy);ok&&ok(p)},no,o);}
 function autoLocate(dr,btn){
   if(!navigator.geolocation){toast('這台裝置無法定位，請在地圖上選擇');return}
   if(btn)btn.disabled=true;$('#gpsBtn').textContent='定位中…';
@@ -635,8 +662,10 @@ const onFile=async e=>{
     const buf=await f.arrayBuffer(),ex=readExif(buf)||{},img=await loadImg(f);
     S.draft={hash:hashBuf(buf),thumb:shrink(img,180,.58),preview:shrink(img,800,.8),small:await shrink(img,640,.78,true),time:ex.time||null,loc:ex.lat!=null?{lat:ex.lat,lng:ex.lng,manual:false,src:'exif'}:null,exif:ex.lat!=null,from:e.target.id};
     showDraft();identify(S.draft);
-    // 照片沒有定位標籤時：自動改用手機目前定位
-    if(!S.draft.loc){
+    // 照片沒有定位標籤時：先用拍攝時間對照走過的路線，再不行才用手機目前定位
+    const tm=!S.draft.loc&&e.target.id!=='cam'&&locAtTime(S.draft.time);
+    if(tm){S.draft.loc={lat:tm.lat,lng:tm.lng,manual:false,src:'timematch'};showDraft();toast('🕒 照片沒有定位標籤，已用拍攝時間對照你走過的路線找到地點',6000)}
+    else if(!S.draft.loc){
       toast(e.target.id==='cam'?'已使用手機目前位置（剛拍的照片，位置就是現場）':isIOS?'這張照片沒有定位標籤（可能被移除，或相機沒開定位），先改用手機目前位置':'這張照片沒有定位標籤（可能相機沒開「位置標籤」，或從相簿選時被移除），先改用手機目前位置',6000);
       autoLocate(S.draft);
     }else toast('✅ 已使用照片自帶的定位標籤');
@@ -658,7 +687,7 @@ function showDraft(){
   const d=S.draft;$('#draft').hidden=!d;if(!d)return;
   $('#pImg').src=d.preview||d.thumb;
   const old=d.time&&now()-d.time>48*H;
-  $('#pMeta').innerHTML=`<div class="${d.loc?'good':'bad'}">${d.loc?(d.loc.manual?'📍 已手動選擇地點':d.loc.src==='device'?'📍 手機定位'+(d.loc.acc?'（誤差約 '+d.loc.acc+' 公尺）':''):'📍 照片 GPS 標籤')+`<br><span class="small">${d.loc.lat.toFixed(5)}, ${d.loc.lng.toFixed(5)}</span>`:'照片沒有地點資訊，請按「使用我現在的位置」或在地圖上選擇'}</div>
+  $('#pMeta').innerHTML=`<div class="${d.loc?'good':'bad'}">${d.loc?(d.loc.manual?'📍 已手動選擇地點':d.loc.src==='device'?'📍 手機定位'+(d.loc.acc?'（誤差約 '+d.loc.acc+' 公尺）':'')+(d.time&&now()-d.time>15*60*1000?'<br><span class="small" style="color:#b0663f">⚠️ 這張是 '+ago(d.time)+'拍的，現在位置可能不是拍照地點，不對的話請在地圖上點選</span>':''):d.loc.src==='timematch'?'🕒 用拍攝時間對照路線推算':'📍 照片 GPS 標籤')+`<br><span class="small">${d.loc.lat.toFixed(5)}, ${d.loc.lng.toFixed(5)}</span>`:'照片沒有地點資訊，請按「使用我現在的位置」或在地圖上選擇'}</div>
   <div class="${old?'bad':''}">拍攝時間：${d.time?esc(new Date(d.time).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))+(old?'（較舊的照片，會依拍攝時間登記）':''):'未知'}</div>
   <div class="small">${AIM?'AI 會自動辨識特徵並幫你選是哪一隻':'請勾選確認照片中有狗狗；不實回報會被隊友檢舉'}</div>`;
   $('#pickBtn').textContent=d.loc?'改在地圖上選擇地點':'在地圖上選擇地點';$('#gpsBtn').hidden=!!(d.loc&&!d.loc.manual);$('#gpsBtn').textContent='使用我現在的位置';
@@ -972,7 +1001,7 @@ function renderReports(){
     return d?`<span class="tag ok">已分類：${esc(d.name)}${s.classifiedBy==='ai'?' 🤖':''}</span>`:'<span class="tag">未分類</span>'};
   $('#a-reports').innerHTML=`<div class="kpis"><div class="stat"><b>${cnt('today')}</b><span class="small">今日回報</span></div><div class="stat"><b>${reporters}</b><span class="small">今日回報人數</span></div><div class="stat"><b>${cnt('d7')}</b><span class="small">7 日回報</span></div><div class="stat"><b>${cnt('uncls')}</b><span class="small">待分類</span></div></div>
   <div class="trange">${Object.entries(RFILT).map(([k,l])=>`<button class="mbtn ${f===k?'on':''}" data-rfilt="${k}">${l}（${cnt(k)}）</button>`).join('')}</div>
-  ${L2.slice(0,100).map(({s,g})=>`<div class="card feed rfeed">${s.thumb?`<img src="${esc(s.thumb)}" alt="" data-zoom="${esc(s.thumb)}">`:'<span class="tdot">🐕</span>'}<div style="flex:1;min-width:0"><b>${esc(name(s.uid))}</b> <span class="small">· ${esc(g.info.teamName||g.code)}</span><div class="small">回報 ${esc(ago(s.t))}${s.shotAt&&Math.abs(s.shotAt-s.t)>10*60*1000?' · 拍攝於 '+esc(fmtShot(s.shotAt)):''}</div><div class="small">${{exif:'📷 照片定位',device:'📱 手機定位',manual:'👆 手動點選'}[s.locSrc]||'📍 定位'}${s.walkId?' · 🚶 散步中':''}${s.lat!=null?` · <a href="${gmap(s.lat,s.lng)}" target="_blank" rel="noopener">看位置</a>`:''}</div><div style="margin-top:4px">${st(s,g)}${s.looks?` <span class="small">🤖 ${esc(s.looks)}</span>`:''}</div></div></div>`).join('')||'<div class="card small">這個篩選沒有回報。</div>'}
+  ${L2.slice(0,100).map(({s,g})=>`<div class="card feed rfeed">${s.thumb?`<img src="${esc(s.thumb)}" alt="" data-zoom="${esc(s.thumb)}">`:'<span class="tdot">🐕</span>'}<div style="flex:1;min-width:0"><b>${esc(name(s.uid))}</b> <span class="small">· ${esc(g.info.teamName||g.code)}</span><div class="small">回報 ${esc(ago(s.t))}${s.shotAt&&Math.abs(s.shotAt-s.t)>10*60*1000?' · 拍攝於 '+esc(fmtShot(s.shotAt)):''}</div><div class="small">${{exif:'📷 照片定位',timematch:'🕒 拍攝時間對照路線',device:'📱 手機定位',manual:'👆 手動點選'}[s.locSrc]||'📍 定位'}${s.walkId?' · 🚶 散步中':''}${s.lat!=null?` · <a href="${gmap(s.lat,s.lng)}" target="_blank" rel="noopener">看位置</a>`:''}</div><div style="margin-top:4px">${st(s,g)}${s.looks?` <span class="small">🤖 ${esc(s.looks)}</span>`:''}</div></div></div>`).join('')||'<div class="card small">這個篩選沒有回報。</div>'}
   ${L2.length>100?`<p class="small">只顯示最新 100 筆（共 ${L2.length} 筆）。</p>`:''}<p class="small">每隊讀取最近 300 筆回報；按右上「重新整理」可更新。點照片可放大。</p>`;
 }
 /* ---------- 後台：辨識分類 ---------- */
