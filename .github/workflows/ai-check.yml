@@ -1,0 +1,19 @@
+name: ai-check
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/ai-check.yml']
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 測試 Gemini（Firebase AI Logic）
+        run: |
+          KEY=$(grep -o 'AIza[A-Za-z0-9_-]*' firebase-config.js | head -1)
+          for m in gemini-3-flash gemini-3-flash-preview gemini-2.5-flash; do
+            echo "== $m"
+            curl -sS -m 60 -X POST "https://firebasevertexai.googleapis.com/v1beta/projects/stray-radar-ce63e/models/$m:generateContent" \
+              -H "x-goog-api-key: $KEY" -H "Referer: https://stray-radar.github.io/" -H "Content-Type: application/json" \
+              -d '{"contents":[{"role":"user","parts":[{"text":"只回覆兩個字：你好"}]}]}' | head -c 600; echo
+          done
