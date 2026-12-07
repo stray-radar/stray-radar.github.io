@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=44;
+const APP_VER=45;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -481,7 +481,7 @@ const gmap=(lat,lng)=>`https://www.google.com/maps?q=${(+lat).toFixed(6)},${(+ln
 function srcText(p){if(!p)return '尚無位置';if(p.src==='tracker')return '定位器即時 · '+ago(p.t);if(p.src==='photo')return '照片回報 · '+(now()-p.t>24*H?'拍攝於 '+fmtShot(p.t)+'（'+ago(p.t)+'）':ago(p.t));return '登記位置 · '+ago(p.t)}
 /* ---------- 足跡版：只顯示出沒地點與熱區 ---------- */
 const TRANGE={d1:['今天',24*H],d7:['7 天',7*24*H],d30:['30 天',30*24*H],all:['全部',Infinity]};
-function trailPts(sg){const lim=TRANGE[S.trange||'d7'][1];return sg.filter(s=>ok(s)&&s.lat!=null&&now()-(s.shotAt||s.t)<=lim).map(s=>({...s,when:s.shotAt||s.t}))}
+function trailPts(sg,all){const lim=TRANGE[S.trange||'d7'][1];return sg.filter(s=>ok(s)&&s.lat!=null&&now()-(s.shotAt||s.t)<=lim&&(all||!S.tdog||s.dogId===S.tdog)).map(s=>({...s,when:s.shotAt||s.t}))}
 const ageCol=t=>{const a=now()-t;return a<24*H?'#ff5a36':a<7*24*H?'#ff9f43':'#8a9099'};
 // 照片圖標：把附近的回報合成一個氣泡，顯示照片縮圖與數量
 function drawPhotoPins(o){
@@ -533,11 +533,14 @@ function renderTrailMap(){
   $('#doglist').hidden=tv!=='list';const lh=$('#trailListHd');if(lh)lh.hidden=tv!=='list';
   if(tv==='map')drawTrail($('#map'),pts);
   const chips=Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('');
+  const known=S.dogs.filter(d=>!d.sample&&S.sightings.some(x=>x.dogId===d.id&&ok(x)));
+  if(S.tdog&&!known.some(d=>d.id===S.tdog))S.tdog=null;
+  const dchips=known.length?`<div class="trange dchips"><button class="mbtn ${!S.tdog?'on':''}" data-tdog="">🐾 全部狗狗</button>${known.map(d=>`<button class="mbtn ${S.tdog===d.id?'on':''}" data-tdog="${esc(d.id)}">${esc(d.name)}（${S.sightings.filter(x=>x.dogId===d.id&&ok(x)).length}）</button>`).join('')}</div>`:'';
   const nb=nearestPt(pts);
   const near=!pts.length?'':nb?`<div class="nearcard"><span class="nearic">📍</span><div><div class="small">離你最近的狗狗</div><b>約 ${fmtDist(nb.d)}</b> <span class="small">· ${esc(ago(nb.p.when))}目擊</span></div>${tv==='list'?`<button class="btn sm ghost" data-tview="map">看地圖</button>`:''}</div>`
     :`<div class="nearcard"><span class="nearic">📍</span><div style="flex:1"><div class="small">離你最近的狗狗</div><b>開啟定位就能算距離</b></div><button class="btn sm" data-act="locate">◎ 定位</button></div>`;
-  $('#detail').innerHTML=`${near}<div class="trange">${chips}</div><div class="small">${pts.length} 筆出沒紀錄。${tv==='map'?'紅色小圈是回報地點（周邊 10 公尺），今天回報越多顏色越深；點照片氣泡可以看詳細時間。':'依拍攝時間排序，點「地圖」可在 Google 地圖開啟。'}</div>`;
-  if(tv==='list')$('#doglist').innerHTML=pts.length?pts.slice(0,50).map(p=>`<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="">`:''}<div style="flex:1"><b>${esc(fmtShot(p.when))}</b> <span class="small">（${esc(ago(p.when))}）</span><div class="small">${S.me?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.looks?esc(p.looks)+' · ':''}${esc(who(p.uid))} 回報</div></div><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a></div>`).join(''):'<div class="card small">這段時間還沒有回報照片。看到狗狗就拍照回報吧！</div>';
+  $('#detail').innerHTML=`${near}<div class="trange">${chips}</div>${dchips}<div class="small">${pts.length} 筆出沒紀錄。${tv==='map'?'紅色小圈是回報地點（周邊 10 公尺），今天回報越多顏色越深；點照片氣泡可以看詳細時間。':'依拍攝時間排序，點「地圖」可在 Google 地圖開啟。'}</div>`;
+  if(tv==='list')$('#doglist').innerHTML=pts.length?pts.slice(0,50).map(p=>`<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="">`:''}<div style="flex:1"><b>${esc(fmtShot(p.when))}</b> <span class="small">（${esc(ago(p.when))}）</span>${(d=>d?` <span class="tag ok">${esc(d.name)}</span>`:'')(S.dogs.find(x=>x.id===p.dogId))}<div class="small">${S.me?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.looks?esc(p.looks)+' · ':''}${esc(who(p.uid))} 回報</div></div><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a></div>`).join(''):'<div class="card small">這段時間還沒有回報照片。看到狗狗就拍照回報吧！</div>';
 }
 function renderMap(){
   if(TRAIL)return renderTrailMap();
@@ -760,7 +763,7 @@ function renderAi(){
     :d.aiState==='fail'?'<div class="aibox small">AI 辨識暫時無法使用，請手動選擇是哪一隻，並勾選確認照片中有狗狗。</div>'
     :!v?'':!v.isDog?`<div class="aibox bad">🤖 AI 沒有在照片中看到狗狗${v.reason?'：'+esc(v.reason):''}</div>`
     :(()=>{const hit=S.dogs.find(x=>x.id===v.matchId),mc=Math.round((+v.matchConfidence||0)*100);
-      if(TRAIL)return `<div class="aibox">🤖 <b>AI 辨識</b>：照片中有狗狗。${esc(v.features||'')}</div>`;
+      if(TRAIL)return `<div class="aibox">🤖 <b>AI 辨識</b>：照片中有狗狗。${esc(v.features||'')}<br>${hit&&mc>=70?`看起來是「<b>${esc(hit.name)}</b>」（相似度 ${mc}%），送出後會自動記到牠的足跡`:'還認不出是哪一隻，會交給管理員確認'}</div>`;
       return `<div class="aibox">🤖 <b>AI 辨識</b>：${esc(v.features||'')}<br>${hit&&mc>=55?`最像已登記的「<b>${esc(hit.name)}</b>」（相似度 ${mc}%），已幫你選好`:`看起來是<b>新狗狗</b>${v.suggestName?'，建議暱稱「'+esc(v.suggestName)+'」':''}`}<div class="small">不對的話，直接在下方改選就好。</div></div>`})();
   $('#confirmRow').hidden=d.aiState==='done'&&!!v;
 }
@@ -941,7 +944,7 @@ function renderAdmin(){
   if(S.aTab==='reports')renderReports();
 }
 function renderAdminMap(){
-  const heat=TRAIL?trailPts(S.A.groups.flatMap(g=>g.sightings)):null;
+  const heat=TRAIL?trailPts(S.A.groups.flatMap(g=>g.sightings),true):null;
   const pts=adminPoints().sort((a,b)=>a.t-b.t);
   if(heat)drawTrail($('#amap'),heat);else drawMap($('#amap'),pts,false);
   $('#aDogs').innerHTML=pts.length?pts.map(p=>{const old=p.src!=='tracker'&&now()-p.t>24*H,c=p.src==='tracker'?'var(--sky)':old?'var(--off)':'var(--co)';
@@ -1156,6 +1159,7 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab]');if(t){if(S.battle)stopBattle();S.bDone=false;S.tab=t.dataset.tab;if(S.pick){S.pick=false;$('#mapfig').classList.remove('pick')}render();return}
   if(e.target.id==='sos'){$('#sos').hidden=true;return}
   if(e.target.id==='locHelp'){e.target.remove();return}
+  const tdb=e.target.closest('[data-tdog]');if(tdb){S.tdog=tdb.dataset.tdog||null;renderTrailMap();return}
   const tvb=e.target.closest('[data-tview]');if(tvb){S.tview=tvb.dataset.tview;renderTrailMap();if(S.tview==='map')$('#mapfig').scrollIntoView({behavior:'smooth',block:'center'});return}
   const tr=e.target.closest('[data-trange]');if(tr){S.trange=tr.dataset.trange;const mo=MAPS[S.view==='admin'?'amap':'map'];if(mo)mo.fitted=false;S.view==='admin'?renderAdminMap():renderMap();return}
   const isc=e.target.closest('[data-isc]');if(isc){S.isl={scene:isc.dataset.isc,edit:false,sel:null};renderIsland();return}
