@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=43;
+const APP_VER=44;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -694,15 +694,7 @@ const onFile=async e=>{
   e.target.value='';
 };
 $('#file2').addEventListener('change',onFile);
-document.addEventListener('change',e=>{
-  if(e.target.id!=='pTime'||!S.draft)return;
-  const v=e.target.value?new Date(e.target.value).getTime():NaN,d=S.draft;
-  if(!isFinite(v)||v>now()+60000){toast('時間不能晚於現在');showDraft();return}
-  d.time=v;d.timeSrc='manual';
-  // 位置不是照片標籤或手動選的話，用新時間重新對照路線
-  if(!d.loc||d.loc.src==='device'||d.loc.src==='timematch'){const tm=locAtTime(v);if(tm){d.loc={lat:tm.lat,lng:tm.lng,manual:false,src:'timematch'};toast('🕒 已用新的拍攝時間重新對照路線')}}
-  showDraft();
-});$('#cam').addEventListener('change',onFile);
+$('#cam').addEventListener('change',onFile);
 function fillDogSel(){
   if(TRAIL){const lb=document.querySelector('label[for=dogSel]');if(lb)lb.hidden=true;$('#dogSel').hidden=true;$('#dogSel').innerHTML='<option value="__none">（足跡版不分辨個別狗狗）</option>';$('#dogSel').value='__none';$('#newName').hidden=true;$('#confirmRow').hidden=!!(S.draft&&S.draft.aiState==='done'&&S.draft.ai);return}
   const sel=$('#dogSel'),cur=sel.value;
@@ -713,14 +705,12 @@ function fillDogSel(){
   $('#confirmRow').hidden=!!(S.draft&&S.draft.aiState==='done'&&S.draft.ai);
 }
 $('#dogSel').addEventListener('change',()=>{$('#newName').hidden=$('#dogSel').value!=='__new';if(S.draft)S.draft.userPicked=true});
-const localDT=t=>{const d=new Date(t),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
 function showDraft(){
   const d=S.draft;$('#draft').hidden=!d;if(!d)return;
   $('#pImg').src=d.preview||d.thumb;
   const old=d.time&&now()-d.time>48*H;
   $('#pMeta').innerHTML=`<div class="${d.loc?'good':'bad'}">${d.loc?(d.loc.manual?'📍 已手動選擇地點':d.loc.src==='device'?'📍 手機定位'+(d.loc.acc?'（誤差約 '+d.loc.acc+' 公尺）':'')+(d.time&&now()-d.time>15*60*1000?'<br><span class="small" style="color:#b0663f">⚠️ 這張是 '+ago(d.time)+'拍的，現在位置可能不是拍照地點，不對的話請在地圖上點選</span>':''):d.loc.src==='timematch'?'🕒 用拍攝時間對照路線推算':'📍 照片 GPS 標籤')+`<br><span class="small">${d.loc.lat.toFixed(5)}, ${d.loc.lng.toFixed(5)}</span>`:'照片沒有地點資訊，請按「使用我現在的位置」或在地圖上選擇'}</div>
-  <div class="${old?'bad':''}">拍攝時間：${d.time?esc(new Date(d.time).toLocaleString('zh-TW',{weekday:'short',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})):'未知（會用上傳時間）'} <span class="small">${{exif:'📷 照片標籤',file:'🗂 檔案時間',manual:'✏️ 你填的'}[d.timeSrc]||''}</span>${old?'<br><span class="small">較舊的照片，會依拍攝時間登記</span>':''}
-    <div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span class="small">不對嗎？改成</span><input type="datetime-local" id="pTime" value="${d.time?localDT(d.time):''}" max="${localDT(now())}" min="${localDT(now()-60*24*H)}" style="flex:1;min-width:0;padding:6px 8px;border-radius:10px;border:1px solid #ddd;font:inherit"></div></div>
+  <div class="${old?'bad':''}">拍攝時間：${d.time?esc(new Date(d.time).toLocaleString('zh-TW',{weekday:'short',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})):'未知（會用上傳時間）'} <span class="small">${{exif:'📷 照片標籤',file:'🗂 檔案時間',manual:'✏️ 手動填寫'}[d.timeSrc]||''}</span>${old?'<br><span class="small">較舊的照片，會依拍攝時間登記</span>':''}</div>
   <div class="small">${AIM?'AI 會自動辨識特徵並幫你選是哪一隻':'請勾選確認照片中有狗狗；不實回報會被隊友檢舉'}</div>`;
   $('#pickBtn').textContent=d.loc?'改在地圖上選擇地點':'在地圖上選擇地點';$('#gpsBtn').hidden=!!(d.loc&&!d.loc.manual);$('#gpsBtn').textContent='使用我現在的位置';
   fillDogSel();renderAi();
