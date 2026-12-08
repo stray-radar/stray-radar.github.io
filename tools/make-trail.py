@@ -13,7 +13,7 @@ rep('<script src="../firebase-config.js','<script>window.APP_MODE="trail"</scrip
 # 名冊改成「最近出沒」、拿掉登記狗狗
 rep('<div class="row"><h2>狗狗名冊</h2><button class="btn sm ghost" data-act="toggleAdd">＋ 登記狗狗</button></div>','<div class="row" id="trailListHd" hidden><h2>我的回報</h2></div>')
 h=re.sub(r'<div class="legend">.*?</div>','<div class="legend"><span>🐾 每種顏色是一隻狗</span><span><i class="dot" style="background:#ff6a00"></i>還沒辨識</span><span>點足跡看照片</span></div></div>',h,count=1,flags=re.S)
-rep('<h2>浪浪雷達地圖</h2>','<div class="mapcard"><div class="mchd"><div><div class="kick">LIVE MAP / 中正校園・周邊</div><h2>浪浪出沒地圖</h2></div><div class="seg" role="tablist"><button data-tview="map" class="on">地圖</button><button data-tview="all">所有人</button><button data-tview="list">我的回報</button></div></div><div class="mzone"><i></i>中正校園與周邊 · 民雄鄉</div>')
+rep('<h2>浪浪雷達地圖</h2>','<div class="mapcard"><div class="mchd"><div><div class="kick">LIVE MAP / 中正校園・周邊</div><h2>浪浪出沒地圖</h2></div><div class="seg" role="tablist"><button data-tview="map" class="on">地圖</button><button data-tview="list">我的回報</button></div></div><div class="mzone"><i></i>中正校園與周邊 · 民雄鄉</div>')
 os.makedirs(os.path.join(root,'trail'),exist_ok=True)
 open(os.path.join(root,'trail','index.html'),'w',encoding='utf-8').write(h)
 m='''{

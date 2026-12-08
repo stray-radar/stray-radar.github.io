@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=51;
+const APP_VER=52;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -549,16 +549,16 @@ function renderTrailMap(){
   const pts=repPts().sort((a,b)=>b.when-a.when),tv=S.tview||'map';
   document.querySelectorAll('[data-tview]').forEach(b=>b.classList.toggle('on',b.dataset.tview===tv));
   $('#mapfig').hidden=tv!=='map';const lg=$('#v-map .legend');if(lg)lg.hidden=tv!=='map';
-  $('#doglist').hidden=tv==='map';const lh=$('#trailListHd');if(lh){lh.hidden=tv==='map';lh.querySelector('h2').textContent=tv==='all'?'所有人的回報':'我的回報'}
+  $('#doglist').hidden=tv==='map';const lh=$('#trailListHd');if(lh)lh.hidden=true;
   if(tv==='map')drawTrail($('#map'),pts,true);
   const chips=Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('');
   const nb=nearestPt(pts),people=new Set(pts.map(p=>p.uid)).size;
   const near=!pts.length?'':nb?`<div class="nearcard"><span class="nearic">📍</span><div><div class="small">離你最近的狗狗</div><b>約 ${fmtDist(nb.d)}</b> <span class="small">· ${esc(ago(nb.p.when))}目擊</span></div>${tv==='list'?`<button class="btn sm ghost" data-tview="map">看地圖</button>`:''}</div>`
     :`<div class="nearcard"><span class="nearic">📍</span><div style="flex:1"><div class="small">離你最近的狗狗</div><b>開啟定位就能算距離</b></div><button class="btn sm" data-act="locate">◎ 定位</button></div>`;
   const mine=S.sightings.filter(x=>x.uid===S.uid).sort((a,b)=>(b.shotAt||b.t)-(a.shotAt||a.t));
-  $('#detail').innerHTML=`${near}<div class="trange">${chips}</div><div class="small">${tv==='map'?`所有玩家共 ${pts.length} 筆目擊（${people} 人回報）。每個足跡是一次目擊，同一種顏色是同一隻狗（亮橘色是還沒辨識）；點足跡可看照片。`:tv==='all'?`所有玩家共 ${pts.length} 筆回報，依拍攝時間排序；點照片看大圖。`:`你上傳過 ${mine.length} 張照片，點照片可看原圖。`}</div>`;
-  if(tv==='all')$('#doglist').innerHTML=pts.length?pts.slice(0,80).map(p=>`<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="" data-photo="${esc(p.gcode||S.code)}|${esc(p.id)}">`:'<span class="tdot">🐕</span>'}<div style="flex:1"><b>${esc(fmtShot(p.when))}</b> <span class="small">（${esc(ago(p.when))}）</span><div class="small"><span class="cdot" style="background:${dogCol(p.dog)}"></span>${S.me?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.uid===S.uid?'你的回報':'其他玩家'}</div></div><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a></div>`).join(''):'<div class="card small">這段時間還沒有人回報。</div>';
-  if(tv==='list')$('#doglist').innerHTML=mine.length?mine.slice(0,60).map(p=>{const w=p.shotAt||p.t;return `<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="" data-photo="${esc(S.code)}|${esc(p.id)}">`:''}<div style="flex:1"><b>${esc(fmtShot(w))}</b> <span class="small">（${esc(ago(w))}）</span><div class="small">${S.me&&p.lat!=null?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.valid?'已登記':'未通過'+(p.reason?'：'+esc(p.reason):'')}</div></div>${p.lat!=null?`<a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a>`:''}</div>`}).join(''):'<div class="card small">你還沒有回報過。看到狗狗就拍照回報吧！</div>';
+  $('#detail').innerHTML=`${near}<div class="trange">${chips}</div><div class="small">${tv==='map'?`所有玩家共 ${pts.length} 筆目擊（${people} 人回報）。每個足跡是一次目擊，同一種顏色是同一隻狗（亮橘色是還沒辨識）；點足跡可看照片。`:`所有玩家共 ${pts.length} 筆回報，你上傳過 ${mine.length} 張；依拍攝時間排序，點照片看大圖。`}</div>`;
+  const allHTML=pts.length?pts.slice(0,30).map(p=>`<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="" data-photo="${esc(p.gcode||S.code)}|${esc(p.id)}">`:'<span class="tdot">🐕</span>'}<div style="flex:1"><b>${esc(fmtShot(p.when))}</b> <span class="small">（${esc(ago(p.when))}）</span><div class="small"><span class="cdot" style="background:${dogCol(p.dog)}"></span>${S.me?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.uid===S.uid?'你的回報':'其他玩家'}</div></div><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a></div>`).join(''):'<div class="card small">這段時間還沒有人回報。</div>';
+  if(tv==='list')$('#doglist').innerHTML='<h2 class="lhd">所有人的回報</h2>'+allHTML+'<h2 class="lhd">我的回報</h2>'+(mine.length?mine.slice(0,60).map(p=>{const w=p.shotAt||p.t;return `<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="" data-photo="${esc(S.code)}|${esc(p.id)}">`:''}<div style="flex:1"><b>${esc(fmtShot(w))}</b> <span class="small">（${esc(ago(w))}）</span><div class="small">${S.me&&p.lat!=null?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.valid?'已登記':'未通過'+(p.reason?'：'+esc(p.reason):'')}</div></div>${p.lat!=null?`<a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a>`:''}</div>`}).join(''):'<div class="card small">你還沒有回報過。看到狗狗就拍照回報吧！</div>');
 }
 function renderMap(){
   if(TRAIL)return renderTrailMap();
