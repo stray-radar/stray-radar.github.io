@@ -39,6 +39,13 @@ await run('admin classifies a sighting (dogId)', () => assertSucceeds(updateDoc(
 await run('member cannot change dogId', () => assertFails(updateDoc(doc(bob, 'groups/CCCCCC/sightings/s1'), { dogId: 'd1' })));
 await run('member can flag', () => assertSucceeds(updateDoc(doc(bob, 'groups/CCCCCC/sightings/s1'), { flags: ['bob'] })));
 await run('stranger cannot delete team', () => assertFails(deleteDoc(doc(stranger, 'groups/CCCCCC'))));
+const R = { lat: 23.56, lng: 120.47, when: 1, t: 1, uid: 'eve', code: 'X', valid: true, locSrc: 'exif' };
+await run('anyone signed in can create own report', () => assertSucceeds(setDoc(doc(stranger, 'reports/r1'), R)));
+await run('anyone signed in can read all reports', () => assertSucceeds(getDocs(collection(bob, 'reports'))));
+await run('report cannot carry a photo', () => assertFails(setDoc(doc(stranger, 'reports/r2'), { ...R, thumb: 'data:' })));
+await run('cannot report as someone else', () => assertFails(setDoc(doc(stranger, 'reports/r3'), { ...R, uid: 'bob' })));
+await run('admin can backfill reports', () => assertSucceeds(setDoc(doc(admin, 'reports/r4'), { ...R, uid: 'bob' })));
+await run('player cannot delete report', () => assertFails(deleteDoc(doc(stranger, 'reports/r1'))));
 console.log(results.join('\n'));
 await env.cleanup();
 if (results.some(r => r.startsWith('FAIL') && !r.includes('old method'))) process.exit(1);

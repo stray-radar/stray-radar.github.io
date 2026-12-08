@@ -56,6 +56,15 @@ service cloud.firestore {
       allow read, write: if (signedIn() && request.auth.uid == uid) || isAdmin();
     }
 
+    // 足跡版共享目擊：所有登入者都看得到位置與時間（不含照片、不含是哪隻狗）
+    match /reports/{id} {
+      allow read: if signedIn();
+      allow create: if (signedIn() && request.resource.data.uid == request.auth.uid
+                        && request.resource.data.keys().hasOnly(['lat', 'lng', 'when', 't', 'uid', 'code', 'valid', 'locSrc']))
+                    || isAdmin();
+      allow update, delete: if isAdmin();
+    }
+
     // 緊急求助電話等設定：大家可讀，只有管理員能改
     match /config/{id} {
       allow read: if true;
