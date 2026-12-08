@@ -37,6 +37,12 @@ service cloud.firestore {
                       || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dogId', 'classifiedBy', 'classifiedAt', 'flags']));
         allow delete: if isAdmin();
       }
+      // 原圖：只能自己上傳，不能改；管理員可刪
+      match /photos/{id} {
+        allow read: if isMember(code) || isAdmin();
+        allow create: if isMember(code) && request.resource.data.uid == request.auth.uid;
+        allow delete: if isAdmin();
+      }
       match /{col}/{id} {
         allow read: if isMember(code) || isAdmin();
         allow create, update: if (isMember(code) || isAdmin()) && col in ['dogs', 'upgrades', 'clears', 'walks', 'crafts', 'island'];
