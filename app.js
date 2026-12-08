@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=47;
+const APP_VER=48;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -484,7 +484,7 @@ function srcText(p){if(!p)return '尚無位置';if(p.src==='tracker')return '定
 /* ---------- 足跡版：只顯示出沒地點與熱區 ---------- */
 const TRANGE={d1:['今天',24*H],d7:['7 天',7*24*H],d30:['30 天',30*24*H],all:['全部',Infinity]};
 // 足跡版玩家：所有人回報的位置與時間（不含照片、不含是哪隻狗）
-function repPts(){const lim=TRANGE[S.trange||'d7'][1];return (S.reports||[]).filter(r=>r.valid!==false&&r.lat!=null&&now()-(r.when||r.t)<=lim).map(r=>({...r,when:r.when||r.t}))}
+function repPts(){const lim=TRANGE[S.trange||'d7'][1];return (S.reports||[]).filter(r=>r.valid!==false&&r.lat!=null&&now()-(r.when||r.t)<=lim).map(r=>({...r,when:r.when||r.t,gcode:r.code}))}
 function trailPts(sg,all){const lim=TRANGE[S.trange||'d7'][1];return sg.filter(s=>ok(s)&&s.lat!=null&&now()-(s.shotAt||s.t)<=lim&&(all||!S.tdog||s.dogId===S.tdog)).map(s=>({...s,when:s.shotAt||s.t}))}
 const ageCol=t=>{const a=now()-t;return a<24*H?'#ff5a36':a<7*24*H?'#ff9f43':'#8a9099'};
 // 照片圖標：把附近的回報合成一個氣泡，顯示照片縮圖與數量
@@ -542,13 +542,13 @@ function renderTrailMap(){
   document.querySelectorAll('[data-tview]').forEach(b=>b.classList.toggle('on',b.dataset.tview===tv));
   $('#mapfig').hidden=tv!=='map';const lg=$('#v-map .legend');if(lg)lg.hidden=tv!=='map';
   $('#doglist').hidden=tv!=='list';const lh=$('#trailListHd');if(lh)lh.hidden=tv!=='list';
-  if(tv==='map')drawTrail($('#map'),pts,true);
+  if(tv==='map')drawTrail($('#map'),pts);
   const chips=Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('');
   const nb=nearestPt(pts),people=new Set(pts.map(p=>p.uid)).size;
   const near=!pts.length?'':nb?`<div class="nearcard"><span class="nearic">📍</span><div><div class="small">離你最近的狗狗</div><b>約 ${fmtDist(nb.d)}</b> <span class="small">· ${esc(ago(nb.p.when))}目擊</span></div>${tv==='list'?`<button class="btn sm ghost" data-tview="map">看地圖</button>`:''}</div>`
     :`<div class="nearcard"><span class="nearic">📍</span><div style="flex:1"><div class="small">離你最近的狗狗</div><b>開啟定位就能算距離</b></div><button class="btn sm" data-act="locate">◎ 定位</button></div>`;
   const mine=S.sightings.filter(x=>x.uid===S.uid).sort((a,b)=>(b.shotAt||b.t)-(a.shotAt||a.t));
-  $('#detail').innerHTML=`${near}<div class="trange">${chips}</div><div class="small">${tv==='map'?`所有玩家共 ${pts.length} 筆目擊（${people} 人回報）。小圓點是目擊地點，點一下看時間；照片只有自己和管理員看得到。`:`你上傳過 ${mine.length} 張照片，只有你和管理員看得到。點照片可看原圖。`}</div>`;
+  $('#detail').innerHTML=`${near}<div class="trange">${chips}</div><div class="small">${tv==='map'?`所有玩家共 ${pts.length} 筆目擊（${people} 人回報）。紅色小圈是目擊地點（周邊 10 公尺），今天回報越多顏色越深；點照片氣泡可看大圖。`:`你上傳過 ${mine.length} 張照片，點照片可看原圖。`}</div>`;
   if(tv==='list')$('#doglist').innerHTML=mine.length?mine.slice(0,60).map(p=>{const w=p.shotAt||p.t;return `<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="" data-photo="${esc(S.code)}|${esc(p.id)}">`:''}<div style="flex:1"><b>${esc(fmtShot(w))}</b> <span class="small">（${esc(ago(w))}）</span><div class="small">${S.me&&p.lat!=null?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.valid?'已登記':'未通過'+(p.reason?'：'+esc(p.reason):'')}</div></div>${p.lat!=null?`<a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a>`:''}</div>`}).join(''):'<div class="card small">你還沒有回報過。看到狗狗就拍照回報吧！</div>';
 }
 function renderMap(){
@@ -645,7 +645,7 @@ async function openPhoto(code,id,fallback){
   b.innerHTML=`<div class="pvbox"><img src="${esc(fallback||'')}" alt=""><div class="small pvnote">載入原圖中…</div></div>`;
   b.addEventListener('click',()=>b.remove());document.body.append(b);
   try{const p=id&&await store.getDoc(code,'photos',id);const im=b.querySelector('img'),nt=b.querySelector('.pvnote');
-    if(p&&p.data){im.src=p.data;nt.textContent=p.orig?'原始照片（未壓縮）':'高畫質照片'}else nt.textContent='這張是舊回報，只有縮圖'}catch(e){b.querySelector('.pvnote').textContent='原圖載入失敗'}
+    if(p&&p.data){im.src=p.data;nt.textContent=p.orig?'原始照片（未壓縮）':'高畫質照片'}else nt.textContent='這張是舊回報，只有縮圖'}catch(e){b.querySelector('.pvnote').textContent=e&&e.code==='permission-denied'?'其他隊伍的回報，原圖只有該隊和管理員看得到':'原圖載入失敗'}
 }
 const shrink=(img,max,q,blob)=>{const r=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*r);c.height=Math.round(img.naturalHeight*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return blob?new Promise(ok=>c.toBlob(ok,'image/jpeg',q)):c.toDataURL('image/jpeg',q)};
 
@@ -823,7 +823,7 @@ async function submit(){
     if(d.full&&!await write(()=>store.put(S.code,'photos',sid,{data:d.full.data,orig:d.full.orig,uid:S.uid,t:now()}))){btn.disabled=false;btn.textContent='送出回報';return}
     const ok=await write(()=>store.put(S.code,'sightings',sid,{t:now(),shotAt:d.time,timeSrc:d.timeSrc||null,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,locSrc:d.loc.manual?'manual':(d.loc.src||'exif'),dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,hasFull:!!d.full,valid,reason,xp,bones,walkId:walkX?S.walk.id:null,missionId:mis&&!mis.__dup?mis.id:null,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):'',aiSuggest:ai&&ai.isDog?{matchId:ai.matchId||null,conf:+ai.matchConfidence||0,features:String(ai.features||'').slice(0,60),name:String(ai.suggestName||'').slice(0,12)}:null,classifiedBy:dogId&&TRAIL&&ai?'ai':null}));
     if(!ok){btn.disabled=false;btn.textContent='送出回報';return}
-    if(TRAIL)write(()=>gstore.put('reports',sid,{lat:d.loc.lat,lng:d.loc.lng,when:d.time||now(),t:now(),uid:S.uid,code:S.code,valid,locSrc:d.loc.manual?'manual':(d.loc.src||'exif')}));
+    if(TRAIL)write(()=>gstore.put('reports',sid,{lat:d.loc.lat,lng:d.loc.lng,when:d.time||now(),t:now(),uid:S.uid,code:S.code,valid,thumb:d.thumb,locSrc:d.loc.manual?'manual':(d.loc.src||'exif')}));
   }
   btn.disabled=false;btn.textContent='送出回報';
   const shot=(d.preview||d.thumb)?`<img class="rimg" src="${esc(d.preview||d.thumb)}" alt="這次回報的照片">`:'';
@@ -1015,9 +1015,10 @@ async function delDocs(refs){
 }
 // 舊回報補進共享位置（只含位置和時間）
 async function backfillReports(groups){
-  const have=new Set((await F.getDocs(F.collection(F.db,'reports'))).docs.map(d=>d.id));let n=0;
-  for(const g of groups)for(const x of g.sightings){if(have.has(x.id)||x.lat==null)continue;
-    await F.setDoc(F.doc(F.db,'reports',x.id),{lat:x.lat,lng:x.lng,when:x.shotAt||x.t,t:x.t,uid:x.uid,code:g.code,valid:ok(x),locSrc:x.locSrc||null});n++}
+  const have=new Map((await F.getDocs(F.collection(F.db,'reports'))).docs.map(d=>[d.id,d.data()]));let n=0;
+  for(const g of groups)for(const x of g.sightings){const h=have.get(x.id);if(x.lat==null||(h&&(h.thumb||!x.thumb)))continue;
+    if(h)await F.updateDoc(F.doc(F.db,'reports',x.id),{thumb:x.thumb});
+    else await F.setDoc(F.doc(F.db,'reports',x.id),{lat:x.lat,lng:x.lng,when:x.shotAt||x.t,t:x.t,uid:x.uid,code:g.code,valid:ok(x),thumb:x.thumb||null,locSrc:x.locSrc||null});n++}
   if(n)toast('已把 '+n+' 筆舊回報加入共享地圖');
 }
 async function delTeam(code,step=()=>{}){

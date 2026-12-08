@@ -56,11 +56,11 @@ service cloud.firestore {
       allow read, write: if (signedIn() && request.auth.uid == uid) || isAdmin();
     }
 
-    // 足跡版共享目擊：所有登入者都看得到位置與時間（不含照片、不含是哪隻狗）
+    // 足跡版共享目擊：所有登入者都看得到位置、時間和縮圖（不含原圖、不含是哪隻狗）
     match /reports/{id} {
       allow read: if signedIn();
       allow create: if (signedIn() && request.resource.data.uid == request.auth.uid
-                        && request.resource.data.keys().hasOnly(['lat', 'lng', 'when', 't', 'uid', 'code', 'valid', 'locSrc']))
+                        && request.resource.data.keys().hasOnly(['lat', 'lng', 'when', 't', 'uid', 'code', 'valid', 'locSrc', 'thumb']))
                     || isAdmin();
       allow update, delete: if isAdmin();
     }
