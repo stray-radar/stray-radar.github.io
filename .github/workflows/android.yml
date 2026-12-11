@@ -1,0 +1,82 @@
+name: Build Android APK
+# 把網站包成 Android App（Capacitor 外殼，內容直接載入網站，網站更新 App 就跟著更新）
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/android.yml', 'icons/icon-512.png']
+permissions:
+  contents: write
+concurrency: android
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1
+      matrix:
+        include:
+          - id: tw.straydog.radar
+            name: 浪浪雷達
+            url: https://stray-radar.github.io/
+            file: stray-radar.apk
+          - id: tw.straydog.trail
+            name: 浪浪雷達足跡版
+            url: https://stray-radar.github.io/trail/
+            file: stray-radar-trail.apk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      # 簽章金鑰：第一次自動產生，之後沿用（存在 Actions 快取，不會公開）
+      - name: 簽章金鑰
+        uses: actions/cache@v4
+        with:
+          path: ~/.apkkey
+          key: apk-signing-key-v1
+      - name: 產生金鑰（只有第一次）
+        run: |
+          mkdir -p ~/.apkkey
+          if [ ! -f ~/.apkkey/key.jks ]; then
+            PW=$(openssl rand -hex 16); echo "$PW" > ~/.apkkey/pw
+            keytool -genkeypair -keystore ~/.apkkey/key.jks -alias stray -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PW" -keypass "$PW" -dname "CN=Stray Radar, O=Stray Radar, C=TW"
+          fi
+      - name: 建立 App 外殼
+        run: |
+          mkdir shell && cd shell
+          npm init -y >/dev/null
+          npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 >/dev/null
+          mkdir www && printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=%s">載入中…' "${{ matrix.url }}" > www/index.html
+          cat > capacitor.config.json <<JSON
+          {"appId":"${{ matrix.id }}","appName":"${{ matrix.name }}","webDir":"www",
+           "server":{"url":"${{ matrix.url }}","androidScheme":"https"},
+           "android":{"allowMixedContent":false}}
+          JSON
+          npx cap add android
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />#' $M
+          grep -c ACCESS_FINE_LOCATION $M
+          # 圖示
+          R=android/app/src/main/res
+          rm -rf $R/mipmap-anydpi-v26
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            n=${d%%:*}; s=${d##*:}
+            convert ../icons/icon-512.png -resize ${s}x${s} $R/mipmap-$n/ic_launcher.png
+            cp $R/mipmap-$n/ic_launcher.png $R/mipmap-$n/ic_launcher_round.png
+            rm -f $R/mipmap-$n/ic_launcher_foreground.png
+          done
+      - name: 打包
+        run: |
+          cd shell/android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon -q
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          U=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          $BT/zipalign -f 4 "$U" aligned.apk
+          PW=$(cat ~/.apkkey/pw)
+          $BT/apksigner sign --ks ~/.apkkey/key.jks --ks-pass pass:$PW --key-pass pass:$PW --out ../../${{ matrix.file }} aligned.apk
+          $BT/apksigner verify ../../${{ matrix.file }} && ls -la ../../${{ matrix.file }}
+      - name: 放到下載頁
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --title "浪浪雷達 Android App" --notes "直接下載 APK 安裝。App 內容會跟著網站自動更新。" --latest
+          gh release upload android ${{ matrix.file }} --clobber
