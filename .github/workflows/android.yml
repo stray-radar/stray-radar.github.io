@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/android.yml', 'icons/icon-512.png']
+    paths: ['.github/workflows/android.yml', 'icons/android/**']
 permissions:
   contents: write
 concurrency: android
@@ -60,9 +60,8 @@ jobs:
           # 圖示
           R=android/app/src/main/res
           rm -rf $R/mipmap-anydpi-v26
-          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-            n=${d%%:*}; s=${d##*:}
-            convert ../icons/icon-512.png -resize ${s}x${s} $R/mipmap-$n/ic_launcher.png
+          for n in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp ../icons/android/$n.png $R/mipmap-$n/ic_launcher.png
             cp $R/mipmap-$n/ic_launcher.png $R/mipmap-$n/ic_launcher_round.png
             rm -f $R/mipmap-$n/ic_launcher_foreground.png
           done
