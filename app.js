@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=52;
+const APP_VER=53;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -61,7 +61,7 @@ function subGlobal(){
     const err=e=>console.warn(e),mp=q=>q.docs.map(d=>({...d.data(),id:d.id}));
     F.onSnapshot(F.collection(F.db,'missions'),q=>set('missions',mp(q)),err);
     F.onSnapshot(F.collection(F.db,'signups'),q=>set('signups',mp(q)),err);
-    if(TRAIL)F.onSnapshot(F.query(F.collection(F.db,'reports'),F.orderBy('t','desc'),F.limit(3000)),q=>{S.reports=mp(q);if(S.view==='map')renderTrailMap()},err);
+    if(TRAIL)F.onSnapshot(F.query(F.collection(F.db,'reports'),F.where('t','>=',now()-30*24*H),F.orderBy('t','desc'),F.limit(500)),q=>{S.reports=mp(q);if(S.view==='map')renderTrailMap()},err);
     F.onSnapshot(F.doc(F.db,'config','contacts'),d=>{S.contacts=d.exists()&&Array.isArray(d.data().items)?d.data().items:null;if(!$('#sos').hidden)renderSos();if(S.view==='sos')renderSosView()},err);
   }else{gCb=()=>{const g=mem.$g;S.missions=Object.entries(g.missions).map(([id,v])=>({...v,id}));S.signups=Object.entries(g.signups).map(([id,v])=>({...v,id}));S.bonuses=Object.values(g.bonuses).filter(b=>b.code===S.code);S.reports=Object.entries(g.reports).map(([id,v])=>({...v,id}));set('missions',S.missions);if(TRAIL&&S.view==='map'&&S.code)renderTrailMap()};gCb()}
 }
@@ -545,13 +545,14 @@ function autoMe(){
   navigator.geolocation.getCurrentPosition(p=>{S.me={lat:p.coords.latitude,lng:p.coords.longitude,t:now()};renderTrailMap()},()=>{},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
 }
 function renderTrailMap(){
+  if(S.trange==='all')S.trange='d30';
   setTimeout(renderWalk,0);autoMe();
   const pts=repPts().sort((a,b)=>b.when-a.when),tv=S.tview||'map';
   document.querySelectorAll('[data-tview]').forEach(b=>b.classList.toggle('on',b.dataset.tview===tv));
   $('#mapfig').hidden=tv!=='map';const lg=$('#v-map .legend');if(lg)lg.hidden=tv!=='map';
   $('#doglist').hidden=tv==='map';const lh=$('#trailListHd');if(lh)lh.hidden=true;
   if(tv==='map')drawTrail($('#map'),pts,true);
-  const chips=Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('');
+  const chips=Object.entries(TRANGE).filter(([k])=>k!=='all').map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('');
   const nb=nearestPt(pts),people=new Set(pts.map(p=>p.uid)).size;
   const near=!pts.length?'':nb?`<div class="nearcard"><span class="nearic">📍</span><div><div class="small">離你最近的狗狗</div><b>約 ${fmtDist(nb.d)}</b> <span class="small">· ${esc(ago(nb.p.when))}目擊</span></div>${tv==='list'?`<button class="btn sm ghost" data-tview="map">看地圖</button>`:''}</div>`
     :`<div class="nearcard"><span class="nearic">📍</span><div style="flex:1"><div class="small">離你最近的狗狗</div><b>開啟定位就能算距離</b></div><button class="btn sm" data-act="locate">◎ 定位</button></div>`;

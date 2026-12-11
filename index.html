@@ -97,6 +97,7 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
 .teamcard{padding:12px 14px}.mchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.mchip{font-size:13px;background:var(--bg);border-radius:99px;padding:3px 10px}.tmore{margin-top:8px}.tmore summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
 .tpwrap{background:none;border:0}
 .lhd{margin:18px 0 6px}
+.privacy{background:#fff6ec;border:1px solid #f3d2b3;line-height:1.6}
 .cdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .seg button{padding:8px 10px;font-size:13px;white-space:nowrap}
 .mchd{flex-wrap:wrap}.mchd .seg{width:100%}.mchd .seg button{flex:1}
@@ -161,6 +162,7 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
   </div>
   <div class="card" id="iosTip" hidden><b>安裝到 iPhone 主畫面：</b>用 Safari 開啟，點下方「分享」按鈕，選「加入主畫面」。</div>
   <button class="btn ghost" id="installBtn" data-act="install" hidden style="width:100%;margin-bottom:10px">安裝浪浪雷達 App</button>
+  <div class="card small privacy" id="privNote"><b>🔒 使用前請先看：</b>你回報的<b>位置、時間和照片</b>會顯示給其他玩家看。拍照時請只拍狗狗，避開路人的臉、車牌和住家門牌。遇到受傷或攻擊人的狗，請直接按「緊急」打電話，不要靠近。</div>
   <div id="stChoose">
     <label class="f" for="nick">你的暱稱（隊友會看到）</label>
     <input id="nick" maxlength="12" placeholder="例如 小安" autocomplete="nickname" style="margin-bottom:6px">
@@ -306,7 +308,7 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script>window.HTML_VER=52</script>
-<script src="firebase-config.js?v=52"></script>
-<script src="app.js?v=52"></script>
+<script>window.HTML_VER=53</script>
+<script src="firebase-config.js?v=53"></script>
+<script src="app.js?v=53"></script>
 </body></html>
