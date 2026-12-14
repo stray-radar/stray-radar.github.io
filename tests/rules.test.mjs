@@ -50,6 +50,9 @@ await run('admin can set report dog', () => assertSucceeds(updateDoc(doc(admin, 
 await run('cannot report as someone else', () => assertFails(setDoc(doc(stranger, 'reports/r3'), { ...R, uid: 'bob' })));
 await run('admin can backfill reports', () => assertSucceeds(setDoc(doc(admin, 'reports/r4'), { ...R, uid: 'bob' })));
 await run('player cannot delete report', () => assertFails(deleteDoc(doc(stranger, 'reports/r1'))));
+await run('player can read catalog', () => assertSucceeds(getDocs(collection(bob, 'catalog'))));
+await run('player cannot edit catalog', () => assertFails(setDoc(doc(bob, 'catalog/x'), { name: 'x' })));
+await run('admin can edit catalog', () => assertSucceeds(setDoc(doc(admin, 'catalog/x'), { name: 'x' })));
 console.log(results.join('\n'));
 await env.cleanup();
 if (results.some(r => r.startsWith('FAIL') && !r.includes('old method'))) process.exit(1);

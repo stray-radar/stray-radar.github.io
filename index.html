@@ -98,6 +98,9 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
 .tpwrap{background:none;border:0}
 .lhd{margin:18px 0 6px}
 .privacy{background:#fff6ec;border:1px solid #f3d2b3;line-height:1.6}
+.catcard{display:flex;gap:12px}.catcard.gone{opacity:.6}.catimgs{display:flex;flex-direction:column;gap:4px;flex:none}.catimgs img{width:92px;height:92px;object-fit:cover;border-radius:12px}.catimgs img.sm{width:92px;height:44px}
+.qpick{display:inline-flex;align-items:center;gap:6px}.qpick img{width:28px;height:28px;border-radius:8px;object-fit:cover}
+body:not(.trail) .trailonly{display:none}
 .cdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .seg button{padding:8px 10px;font-size:13px;white-space:nowrap}
 .mchd{flex-wrap:wrap}.mchd .seg{width:100%}.mchd .seg button{flex:1}
@@ -249,7 +252,7 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
 <section class="view" id="v-sos"></section>
 <section class="view" id="v-admin">
   <div class="row" style="margin-bottom:10px"><h2 style="margin:0">管理後台</h2><button class="btn sm ghost" data-act="adminExit">回到遊戲</button></div>
-  <div class="atabs" id="atabs"><button data-at="reports">所有回報</button><button data-at="map">動物位置</button><button data-at="usage">隊伍與使用者</button><button data-at="missions">任務與活動</button><button data-at="classify">辨識分類</button><button data-at="sos">緊急電話</button></div>
+  <div class="atabs" id="atabs"><button data-at="reports">所有回報</button><button data-at="map">動物位置</button><button data-at="usage">隊伍與使用者</button><button data-at="missions">任務與活動</button><button data-at="classify">辨識分類</button><button data-at="catalog" class="trailonly">狗狗圖鑑</button><button data-at="sos">緊急電話</button></div>
   <div class="row small" style="margin-bottom:8px"><span id="aStamp">尚未載入</span><button class="btn sm ghost" data-act="aReload">重新整理</button></div>
   <div id="a-map" hidden>
     <div class="fig" id="amapfig"><div id="amap" class="lmap" role="region" aria-label="所有隊伍的狗狗位置"></div><div class="mapbtns"><button class="mbtn" data-act="afitAll">看全部</button></div></div>
@@ -259,6 +262,7 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
   <div id="a-usage" hidden></div>
   <div id="a-reports" hidden></div>
   <div id="a-classify" hidden></div>
+  <div id="a-catalog" hidden></div>
   <div id="a-sos" hidden>
     <div class="card"><h3 style="font-size:21px">緊急求助電話</h3><p class="small">玩家按右上角「緊急求助」會看到這份名單，點「點此撥號」可直接打電話。可加入犬舍、學校校安、警衛室等。</p>
     <div id="sosEdit"></div>
@@ -308,7 +312,7 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script>window.HTML_VER=53</script>
-<script src="firebase-config.js?v=53"></script>
-<script src="app.js?v=53"></script>
+<script>window.HTML_VER=54</script>
+<script src="firebase-config.js?v=54"></script>
+<script src="app.js?v=54"></script>
 </body></html>

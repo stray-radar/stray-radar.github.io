@@ -6,6 +6,7 @@ def rep(a,b):
     global h
     assert a in h,a; h=h.replace(a,b)
 rep('<title>浪浪雷達</title>','<title>浪浪雷達 足跡版</title>')
+h=h.replace('<body>','<body class="trail">',1)
 rep('href="manifest.webmanifest"','href="manifest.webmanifest"')
 h=re.sub(r'href="icons/','href="../icons/',h)
 h=re.sub(r'src="(app\.js|firebase-config\.js)\?v=(\d+)"',r'src="../\1?v=\2"',h)

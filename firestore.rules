@@ -56,6 +56,12 @@ service cloud.firestore {
       allow read, write: if (signedIn() && request.auth.uid == uid) || isAdmin();
     }
 
+    // 狗狗圖鑑：登入者可讀（AI 辨識要用），只有管理員能改
+    match /catalog/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
     // 足跡版共享目擊：所有登入者都看得到位置、時間和縮圖（不含原圖、不含是哪隻狗）
     match /reports/{id} {
       allow read: if signedIn();
