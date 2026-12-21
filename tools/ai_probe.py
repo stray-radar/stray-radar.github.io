@@ -25,6 +25,6 @@ def probe(target, model):
         print(f"{model} | 正確答案：{d['name']} | AI 前三名：{top} | {v.get('reason','')}")
     except urllib.error.HTTPError as e:
         print(model,'錯誤',e.code,e.read()[:300].decode('utf8','ignore'))
-for model in ['gemini-3-flash','gemini-2.5-flash']:
+for model in sys.argv[1:] or ['gemini-3.5-flash','gemini-3.5-flash-lite']:
     for t in ['diandian','hadi','jiaohei','xiaobai','baozi']:
         probe(t,model)
