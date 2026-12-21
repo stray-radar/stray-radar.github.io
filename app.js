@@ -755,6 +755,9 @@ function showDraft(){
   fillDogSel();renderAi();
 }
 // AI 智慧辨識：選完照片就開始，辨識特徵並比對是哪一隻
+// AI 有時會在 JSON 後面多寫字：從第一個 { 開始，找出能成功解析的最短物件
+function parseJSON(t){t=String(t||'');const i=t.indexOf('{');if(i<0)return null;
+  for(let j=t.indexOf('}',i);j>0;j=t.indexOf('}',j+1)){try{const v=JSON.parse(t.slice(i,j+1));if(v&&typeof v==='object')return v}catch{}}return null}
 async function aiCall(prompt,blob,extra){
   const b64=await new Promise((ok2,no)=>{const fr=new FileReader();fr.onload=()=>ok2(String(fr.result).split(',')[1]);fr.onerror=no;fr.readAsDataURL(blob)});
   let last;
@@ -765,6 +768,8 @@ async function aiCall(prompt,blob,extra){
   throw last;
 }
 // 足跡版：用《狗狗圖鑑》的特徵描述＋參考照片比對是哪一隻
+// 輕量模型（lite）測試時常把不同狗認錯還給高分，所以只有一般模型、信心 80% 以上才自動歸類，其他交給管理員確認
+const aiSure=v=>!!v&&!/lite/i.test(v.model||'')&&(+v.matchConfidence||0)>=.8;
 const catDogs=()=>(S.catalog||[]).filter(d=>d.active!==false);
 const catFind=id=>(S.catalog||[]).find(d=>d.id===id);
 async function aiMatchCatalog(blob){
@@ -779,8 +784,9 @@ async function aiMatchCatalog(blob){
 4. 給每個候選 0 到 1 的信心分數；都不像就回空陣列，可能是圖鑑以外的新狗。
 只回覆 JSON：{"isDog":true或false,"confidence":0到1,"features":"外觀","top":[{"id":"圖鑑id","conf":0到1}],"suggestName":"如果是新狗，2-3字暱稱","reason":"一句話說明判斷依據"}`;
   const t=await aiCall(prompt,blob,parts);
-  const m=t.match(/\{[\s\S]*\}/),v=m?JSON.parse(m[0]):null;
-  if(!v||typeof v!=='object')return null;
+  const v=parseJSON(t);
+  if(!v)return null;
+  v.model=AIM.names[AIM.i]||'';
   v.top=(Array.isArray(v.top)?v.top:[]).filter(x=>x&&catFind(x.id)).map(x=>({id:x.id,conf:Math.max(0,Math.min(1,+x.conf||0))})).sort((a,b)=>b.conf-a.conf).slice(0,3);
   v.matchId=v.top[0]?v.top[0].id:null;v.matchConfidence=v.top[0]?v.top[0].conf:0;
   return v;
@@ -838,7 +844,7 @@ async function submit(){
   if(!valid&&!dup&&!ai&&!$('#confirm').checked){btn.disabled=false;btn.textContent='送出回報';toast(reason);return}
   if(dogId==='__auto')dogId=ai&&S.dogs.some(x=>x.id===ai.matchId)?ai.matchId:null;
   if(dogId==='__none')dogId=null;
-  if(TRAIL&&ai&&ai.isDog&&catFind(ai.matchId)&&(+ai.matchConfidence||0)>=.7)dogId=ai.matchId; // 足跡版：AI 在背後自動歸類，玩家看不到
+  if(TRAIL&&ai&&ai.isDog&&catFind(ai.matchId)&&aiSure(ai))dogId=ai.matchId; // 足跡版：AI 在背後自動歸類，玩家看不到
   if(valid&&dogId==='__new'){
     const nm=($('#newName').value||'').trim().slice(0,12)||'新朋友';
     dogId=newId();newDog=true;
@@ -854,7 +860,7 @@ async function submit(){
   if(!dup){
     const sid=newId();
     if(d.full&&!await write(()=>store.put(S.code,'photos',sid,{data:d.full.data,orig:d.full.orig,uid:S.uid,t:now()}))){btn.disabled=false;btn.textContent='送出回報';return}
-    const ok=await write(()=>store.put(S.code,'sightings',sid,{t:now(),shotAt:d.time,timeSrc:d.timeSrc||null,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,locSrc:d.loc.manual?'manual':(d.loc.src||'exif'),dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,hasFull:!!d.full,valid,reason,xp,bones,walkId:walkX?S.walk.id:null,missionId:mis&&!mis.__dup?mis.id:null,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):'',aiSuggest:ai&&ai.isDog?{matchId:ai.matchId||null,conf:+ai.matchConfidence||0,top:ai.top||null,features:String(ai.features||'').slice(0,60),name:String(ai.suggestName||'').slice(0,12)}:null,classifiedBy:dogId&&TRAIL&&ai?'ai':null}));
+    const ok=await write(()=>store.put(S.code,'sightings',sid,{t:now(),shotAt:d.time,timeSrc:d.timeSrc||null,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,locSrc:d.loc.manual?'manual':(d.loc.src||'exif'),dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,hasFull:!!d.full,valid,reason,xp,bones,walkId:walkX?S.walk.id:null,missionId:mis&&!mis.__dup?mis.id:null,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):'',aiSuggest:ai&&ai.isDog?{matchId:ai.matchId||null,conf:+ai.matchConfidence||0,top:ai.top||null,model:ai.model||null,features:String(ai.features||'').slice(0,60),name:String(ai.suggestName||'').slice(0,12)}:null,classifiedBy:dogId&&TRAIL&&ai?'ai':null}));
     if(!ok){btn.disabled=false;btn.textContent='送出回報';return}
     if(TRAIL)write(()=>gstore.put('reports',sid,{lat:d.loc.lat,lng:d.loc.lng,when:d.time||now(),t:now(),uid:S.uid,code:S.code,valid,thumb:d.thumb,dog:dogId||null,locSrc:d.loc.manual?'manual':(d.loc.src||'exif')}));
   }
@@ -1167,7 +1173,7 @@ async function aiClassifyAll(btn){
       if(TRAIL){const v=await aiMatchCatalog(blob);
         if(v&&v.isDog){s.aiSuggest={matchId:v.matchId,conf:v.matchConfidence,top:v.top,features:String(v.features||'').slice(0,60),name:String(v.suggestName||'').slice(0,12)};
           try{await store.patch(g.code,'sightings',s.id,{aiSuggest:s.aiSuggest})}catch(e){}
-          if(v.matchId&&v.matchConfidence>=.7&&await classifyOne(g.code,s.id,v.matchId,'','ai'))made++}
+          if(v.matchId&&aiSure(v)&&await classifyOne(g.code,s.id,v.matchId,'','ai'))made++}
         done++;continue}
       const dogs=g.dogs.slice(0,40).map(d=>({id:d.id,name:d.name,features:d.features||''}));
       const t=await aiCall(`你是流浪狗辨識助手。照片中的狗是否和下列已登記狗狗中的某一隻是同一隻？比對毛色、花紋、體型、耳朵、尾巴與項圈。已登記：${JSON.stringify(dogs)}\n只回覆 JSON：{"isDog":true或false,"matchId":"id或null","matchConfidence":0到1,"features":"25字內外觀","suggestName":"新狗狗的2-3字暱稱"}`,blob);

@@ -20,13 +20,18 @@ def probe(target, model):
     try:
         r=json.load(urllib.request.urlopen(req,timeout=280))
         t=r['candidates'][0]['content']['parts'][-1]['text']
-        m=re.search(r'\{[\s\S]*\}',t); v=json.loads(m.group(0)) if m else {}
+        v=json.JSONDecoder().raw_decode(t[t.index('{'):])[0]
         top=[(next((y['name'] for y in dogs if y['id']==z.get('id')),z.get('id')),z.get('conf')) for z in v.get('top',[])]
         print(f"{model} | 正確答案：{d['name']} | AI 前三名：{top} | {v.get('reason','')}")
     except urllib.error.HTTPError as e:
+        if e.code in (429,503): raise
         print(model,'錯誤',e.code,e.read()[:200].decode('utf8','ignore').replace(chr(10),' '))
     except Exception as e:
         print(model,'錯誤',repr(e)[:200])
-for model in sys.argv[1:] or ['gemini-3-flash-preview','gemini-3.5-flash-lite']:
-    for t in ['diandian','hadi','jiaohei','xiaobai','baozi']:
-        probe(t,model)
+for model in sys.argv[1:] or ['gemini-3.5-flash','gemini-3-flash-preview']:
+    for t in ['diandian','hadi','jiaohei','xiaobai','baozi','zhizhi','naicha']:
+        for k in range(3):
+            try:
+                probe(t,model);break
+            except Exception as e:
+                print('忙碌，等 30 秒重試',getattr(e,'code',e));import time;time.sleep(30)
