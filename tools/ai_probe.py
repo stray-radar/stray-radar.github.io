@@ -18,13 +18,15 @@ def probe(target, model):
         data=json.dumps({"contents":[{"role":"user","parts":parts}]}).encode(),
         headers={"x-goog-api-key":KEY,"Referer":"https://stray-radar.github.io/trail/","Content-Type":"application/json"})
     try:
-        r=json.load(urllib.request.urlopen(req,timeout=120))
+        r=json.load(urllib.request.urlopen(req,timeout=280))
         t=r['candidates'][0]['content']['parts'][-1]['text']
         m=re.search(r'\{[\s\S]*\}',t); v=json.loads(m.group(0)) if m else {}
         top=[(next((y['name'] for y in dogs if y['id']==z.get('id')),z.get('id')),z.get('conf')) for z in v.get('top',[])]
         print(f"{model} | 正確答案：{d['name']} | AI 前三名：{top} | {v.get('reason','')}")
     except urllib.error.HTTPError as e:
-        print(model,'錯誤',e.code,e.read()[:300].decode('utf8','ignore'))
-for model in sys.argv[1:] or ['gemini-3.5-flash','gemini-3.5-flash-lite']:
+        print(model,'錯誤',e.code,e.read()[:200].decode('utf8','ignore').replace(chr(10),' '))
+    except Exception as e:
+        print(model,'錯誤',repr(e)[:200])
+for model in sys.argv[1:] or ['gemini-3-flash-preview','gemini-3.5-flash-lite']:
     for t in ['diandian','hadi','jiaohei','xiaobai','baozi']:
         probe(t,model)

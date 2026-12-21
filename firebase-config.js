@@ -14,5 +14,5 @@ window.FIREBASE_CONFIG = {
 window.AI_REVIEW = {
   enabled: true,
   // 依序嘗試，第一個可用的就會被使用（模型名稱可能隨 Google 更新而改變）
-  models: ["gemini-3-flash", "gemini-3-flash-preview", "gemini-2.5-flash"]
+  models: ["gemini-3-flash-preview", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"]
 };

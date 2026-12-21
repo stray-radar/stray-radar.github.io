@@ -17,7 +17,7 @@ jobs:
           IT="https://identitytoolkit.googleapis.com/v1/projects?key=$KEY"
           echo "== Auth 不帶網站來源（應被擋）"; curl -sS -m 30 "$IT" | head -c 400; echo
           echo "== Auth 從網站來（應可用）"; curl -sS -m 30 -H "Referer: https://stray-radar.github.io/trail/" "$IT" | head -c 200; echo
-          for m in gemini-3.5-flash gemini-3.5-flash-lite gemini-3-flash-preview gemini-flash-latest gemini-flash-lite-latest; do
+          for m in gemini-3-flash-preview; do
             echo "== AI Logic $m（從網站來）"
             curl -sS -m 60 -X POST "https://firebasevertexai.googleapis.com/v1beta/projects/stray-radar-ce63e/models/$m:generateContent" \
               -H "x-goog-api-key: $KEY" -H "Referer: https://stray-radar.github.io/trail/" -H "Content-Type: application/json" \
