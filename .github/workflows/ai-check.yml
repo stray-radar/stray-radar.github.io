@@ -2,7 +2,7 @@ name: ai-check
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/ai-check.yml']
+    paths: ['.github/workflows/ai-check.yml', 'tools/ai_probe.py']
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -27,3 +27,5 @@ jobs:
           curl -sS -m 30 -X POST "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$KEY" \
             -H "Referer: https://stray-radar.github.io/" -H "Content-Type: application/json" \
             -d '{"contents":[{"parts":[{"text":"hi"}]}]}' | head -c 400; echo
+      - name: 用狗狗圖鑑測試辨識
+        run: pip install -q pillow && python3 tools/ai_probe.py
