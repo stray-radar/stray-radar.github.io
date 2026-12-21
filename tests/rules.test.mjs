@@ -42,6 +42,7 @@ await run('stranger cannot delete team', () => assertFails(deleteDoc(doc(strange
 const R = { lat: 23.56, lng: 120.47, when: 1, t: 1, uid: 'eve', code: 'X', valid: true, locSrc: 'exif' };
 await run('anyone signed in can create own report', () => assertSucceeds(setDoc(doc(stranger, 'reports/r1'), R)));
 await run('anyone signed in can read all reports', () => assertSucceeds(getDocs(collection(bob, 'reports'))));
+await run('report can carry photo fingerprint', () => assertSucceeds(setDoc(doc(stranger, 'reports/r7'), { ...R, ph: '00ff00ff00ff00ff' })));
 await run('report can carry a thumbnail', () => assertSucceeds(setDoc(doc(stranger, 'reports/r2'), { ...R, thumb: 'data:' })));
 await run('report can carry dog color key', () => assertSucceeds(setDoc(doc(stranger, 'reports/r5'), { ...R, dog: 'd0' })));
 await run('report cannot carry dog name', () => assertFails(setDoc(doc(stranger, 'reports/r6'), { ...R, dogName: '小黑' })));

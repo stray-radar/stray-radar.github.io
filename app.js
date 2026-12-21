@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=55;
+const APP_VER=56;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -641,6 +641,32 @@ function readExif(buf){
   }catch(e){console.warn(e)}
   return null;
 }
+// 感知雜湊（dHash）：同一張照片就算被壓縮、縮放、重存，雜湊也幾乎一樣
+function dHash(img){
+  // 先縮到 90×80 再用 10×10 區塊平均成 9×8，避免直接縮小時的雜訊讓雜湊不穩定
+  const c=document.createElement('canvas');c.width=90;c.height=80;const x=c.getContext('2d');x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(img,0,0,90,80);
+  const d=x.getImageData(0,0,90,80).data,G=[];
+  for(let by=0;by<8;by++)for(let bx=0;bx<9;bx++){let t=0;for(let yy=0;yy<10;yy++)for(let xx=0;xx<10;xx++){const i=((by*10+yy)*90+bx*10+xx)*4;t+=d[i]*.299+d[i+1]*.587+d[i+2]*.114}G.push(t/100)}
+  let h='';for(let y=0;y<8;y++){let n=0;for(let k=0;k<8;k++)n=(n<<1)|(G[y*9+k]>G[y*9+k+1]+1?1:0);h+=n.toString(16).padStart(2,'0')}return h}
+const hamming=(a,b)=>{if(!a||!b||a.length!==b.length)return 99;let n=0;for(let i=0;i<a.length;i+=2){let v=parseInt(a.substr(i,2),16)^parseInt(b.substr(i,2),16);while(v){n+=v&1;v>>=1}}return n};
+// 無效回報判斷：同一張照片，或同一人在同一地點短時間內反覆回報同一隻狗
+const REP_WIN=30*60*1000,REP_DIST=40;
+function checkRepeat(d,ai){
+  const when=d.time||now(),mine=S.sightings.filter(s=>s.uid===S.uid&&s.valid);
+  if(S.sightings.some(s=>s.hash===d.hash&&s.valid))return '這張照片已經回報過了';
+  const pool=[].concat(S.sightings.filter(s=>s.valid),(S.reports||[]).filter(r=>r.valid!==false));
+  // 幾乎沒有明暗變化的照片（全黑、全白）雜湊不可靠，不拿來比
+  const phOK=d.ph&&hamming(d.ph,'0000000000000000')>=6&&hamming(d.ph,'ffffffffffffffff')>=6;
+  if(phOK&&pool.some(s=>s.ph&&hamming(s.ph,d.ph)<=6))return '這張照片（或幾乎一樣的照片）已經有人回報過了';
+  if(!d.loc)return '';
+  const near=mine.filter(s=>s.lat!=null&&Math.abs((s.shotAt||s.t)-when)<=REP_WIN&&hav(s,d.loc)<=REP_DIST);
+  if(!near.length)return '';
+  const dog=ai&&ai.isDog&&aiSure(ai)?ai.matchId:null;
+  if(dog&&near.some(s=>s.dogId===dog))return '你 30 分鐘內已經在這附近回報過這隻狗了';
+  if(phOK&&near.some(s=>s.ph&&hamming(s.ph,d.ph)<=14))return '你 30 分鐘內已經在這附近拍過很像的照片了';
+  if(near.length>=3)return '同一個地點回報太多次了，換個地方或過一陣子再回報';
+  return '';
+}
 const hashBuf=buf=>{const b=new Uint8Array(buf);let h=2166136261;const n=Math.min(b.length,262144);for(let i=0;i<n;i++){h^=b[i];h=Math.imul(h,16777619)}return (h>>>0).toString(36)+'-'+b.length};
 const loadImg=f=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(f)});
 // 原圖：JPEG 且不大就原檔保存（不壓縮）；太大時用最高畫質縮到放得進資料庫（單筆上限約 1MB）
@@ -720,7 +746,7 @@ const onFile=async e=>{
     // 沒有拍攝時間標籤時，退而用檔案的修改時間（很多手機選檔時會保留）
     let timeSrc=ex.time?'exif':null;
     if(!ex.time&&f.lastModified&&now()-f.lastModified>2*60*1000&&now()-f.lastModified<60*24*H){ex.time=f.lastModified;timeSrc='file'}
-    S.draft={hash:hashBuf(buf),thumb:shrink(img,360,.82),preview:shrink(img,1200,.9),full:fullPhoto(img,f,buf),small:await shrink(img,1024,.86,true),time:ex.time||null,timeSrc,loc:ex.lat!=null?{lat:ex.lat,lng:ex.lng,manual:false,src:'exif'}:null,exif:ex.lat!=null,from:e.target.id};
+    S.draft={hash:hashBuf(buf),ph:dHash(img),thumb:shrink(img,360,.82),preview:shrink(img,1200,.9),full:fullPhoto(img,f,buf),small:await shrink(img,1024,.86,true),time:ex.time||null,timeSrc,loc:ex.lat!=null?{lat:ex.lat,lng:ex.lng,manual:false,src:'exif'}:null,exif:ex.lat!=null,from:e.target.id};
     showDraft();identify(S.draft);
     // 照片沒有定位標籤時：先用拍攝時間對照走過的路線，再不行才用手機目前定位
     const tm=!S.draft.loc&&e.target.id!=='cam'&&locAtTime(S.draft.time);
@@ -760,10 +786,17 @@ function parseJSON(t){t=String(t||'');const i=t.indexOf('{');if(i<0)return null;
   for(let j=t.indexOf('}',i);j>0;j=t.indexOf('}',j+1)){try{const v=JSON.parse(t.slice(i,j+1));if(v&&typeof v==='object')return v}catch{}}return null}
 async function aiCall(prompt,blob,extra){
   const b64=await new Promise((ok2,no)=>{const fr=new FileReader();fr.onload=()=>ok2(String(fr.result).split(',')[1]);fr.onerror=no;fr.readAsDataURL(blob)});
-  let last;
-  for(let k=AIM.i;k<AIM.names.length;k++){
-    try{const res=await AIM.get(k).generateContent([prompt,{inlineData:{data:b64,mimeType:'image/jpeg'}}].concat(extra||[]));AIM.i=k;return res.response.text()}
-    catch(e){last=e;const m=String(e&&e.message||'');if(!/not found|404|unsupported|is not supported|deprecated|no longer available|overloaded|429|503|RESOURCE_EXHAUSTED|unavailable/i.test(m))break}
+  let last;AIM.dead=AIM.dead||new Set();
+  // 每次都從最強的模型開始；Gemini 忙碌時等一下再試，模型不存在就記下來以後跳過
+  for(let k=0;k<AIM.names.length;k++){
+    if(AIM.dead.has(k))continue;
+    for(let tryN=0;tryN<3;tryN++){
+      try{const res=await AIM.get(k).generateContent([prompt,{inlineData:{data:b64,mimeType:'image/jpeg'}}].concat(extra||[]));AIM.i=k;return res.response.text()}
+      catch(e){last=e;const m=String(e&&e.message||'');
+        if(/not found|404|unsupported|is not supported|deprecated|no longer available/i.test(m)){AIM.dead.add(k);break}
+        if(/overloaded|429|503|RESOURCE_EXHAUSTED|unavailable|timed? ?out/i.test(m)){if(tryN<2){await new Promise(z=>setTimeout(z,(tryN+1)*3000));continue}break}
+        throw e}
+    }
   }
   throw last;
 }
@@ -773,22 +806,34 @@ const aiSure=v=>!!v&&!/lite/i.test(v.model||'')&&(+v.matchConfidence||0)>=.8;
 const catDogs=()=>(S.catalog||[]).filter(d=>d.active!==false);
 const catFind=id=>(S.catalog||[]).find(d=>d.id===id);
 async function aiMatchCatalog(blob){
-  const dogs=catDogs().slice(0,40),parts=[];
-  for(const d of dogs){parts.push(`【${d.id}】${d.name}（${d.sex||''}）外觀：${d.looks||''}；個性：${d.notes||''}`);
+  const dogs=catDogs().slice(0,60);
+  // 第一階段：只送新照片＋圖鑑文字，請 AI 描述外觀並挑出最多 6 隻候選（省流量、不容易被 Gemini 擋）
+  const list=dogs.map(d=>`【${d.id}】${d.name}：${d.looks||''}`).join('\n');
+  const p1=`你是中正大學校園流浪狗的辨識助手。看這張剛回報的照片：
+1. 判斷是否實際拍到至少一隻狗（不是螢幕翻拍、玩偶或插畫）。
+2. 用 25 字內描述照片中狗的外觀（毛色、花紋分布、白毛位置、耳朵、尾巴、體型、項圈顏色）。
+3. 從下面的《狗狗圖鑑》文字描述中，挑出外觀可能相符的候選，最多 6 隻，最像的排前面。毛色明顯不同的不要選。
+《狗狗圖鑑》
+${list}
+只回覆 JSON：{"isDog":true或false,"confidence":0到1,"features":"外觀","candidates":["圖鑑id"],"suggestName":"2-3字暱稱","reason":"一句話"}`;
+  const v1=parseJSON(await aiCall(p1,blob));
+  if(!v1)return null;
+  const v={...v1,top:[],matchId:null,matchConfidence:0,model:AIM.names[AIM.i]||''};
+  if(!v1.isDog)return v;
+  let cand=(Array.isArray(v1.candidates)?v1.candidates:[]).map(catFind).filter(Boolean).slice(0,6);
+  if(!cand.length)return v;
+  // 第二階段：只拿候選狗的參考照細比
+  const parts=[];
+  for(const d of cand){parts.push(`【${d.id}】${d.name}（${d.sex||''}）外觀：${d.looks||''}`);
     for(const u of (d.refs||[]).slice(0,2))if(/^data:image\/\w+;base64,/.test(u))parts.push({inlineData:{data:u.split(',')[1],mimeType:'image/jpeg'}})}
-  const prompt=`你是中正大學校園流浪狗的辨識助手。第一張照片是剛回報的「新照片」。之後是《狗狗圖鑑》，每隻狗先有一行文字【id】名字與特徵，接著是牠的參考照片。
-請：
-1. 判斷新照片是否實際拍到至少一隻狗（不是螢幕翻拍、玩偶或插畫）。
-2. 用 25 字內描述新照片中狗的外觀（毛色、花紋、體型、耳朵、尾巴、項圈、明顯記號）。
-3. 比對圖鑑，選出最像的前三名。重點看：毛色與花紋分布（例如黑背棕腳、胸前白毛、黑嘴套）、臉型、耳朵（立耳／垂耳）、體型、項圈顏色。姿勢、背景、光線不同不代表是不同隻。黑狗很多，要特別看白毛位置、耳朵、體型和項圈。
-4. 給每個候選 0 到 1 的信心分數；都不像就回空陣列，可能是圖鑑以外的新狗。
-只回覆 JSON：{"isDog":true或false,"confidence":0到1,"features":"外觀","top":[{"id":"圖鑑id","conf":0到1}],"suggestName":"如果是新狗，2-3字暱稱","reason":"一句話說明判斷依據"}`;
-  const t=await aiCall(prompt,blob,parts);
-  const v=parseJSON(t);
-  if(!v)return null;
-  v.model=AIM.names[AIM.i]||'';
-  v.top=(Array.isArray(v.top)?v.top:[]).filter(x=>x&&catFind(x.id)).map(x=>({id:x.id,conf:Math.max(0,Math.min(1,+x.conf||0))})).sort((a,b)=>b.conf-a.conf).slice(0,3);
+  const p2=`你是中正大學校園流浪狗的辨識助手。第一張照片是剛回報的「新照片」，照片中的狗外觀是：${v1.features||''}。
+之後是幾隻候選狗，每隻先有一行文字【id】名字與特徵，接著是牠的參考照片。
+請判斷新照片中的狗最可能是哪一隻。重點看毛色與花紋分布（例如黑背棕腳、胸前白毛、黑嘴套）、臉型、耳朵、體型、項圈。姿勢、背景、光線不同不代表是不同隻；黑狗要特別看白毛位置、耳朵、體型和項圈。如果都不像，回空陣列（可能是圖鑑以外的新狗）。
+只回覆 JSON：{"top":[{"id":"候選id","conf":0到1}],"reason":"一句話說明判斷依據"}`;
+  const v2=parseJSON(await aiCall(p2,blob,parts))||{};
+  v.top=(Array.isArray(v2.top)?v2.top:[]).filter(x=>x&&cand.some(d=>d.id===x.id)).map(x=>({id:x.id,conf:Math.max(0,Math.min(1,+x.conf||0))})).sort((a,b)=>b.conf-a.conf).slice(0,3);
   v.matchId=v.top[0]?v.top[0].id:null;v.matchConfidence=v.top[0]?v.top[0].conf:0;
+  v.model=AIM.names[AIM.i]||'';if(v2.reason)v.reason=v2.reason;
   return v;
 }
 function identify(dr){
@@ -838,7 +883,8 @@ async function submit(){
   if(d.aiP){btn.textContent='等待 AI 辨識…';ai=await d.aiP;if(ai&&!ai.looks)ai.looks=ai.features}
   let valid=true,reason='',dogId=TRAIL?'__none':$('#dogSel').value,newDog=false,bonus=false;
   const dup=S.sightings.some(s=>s.hash===d.hash&&s.valid);
-  if(dup){valid=false;reason='這張照片已經回報過了'}
+  const rep=checkRepeat(d,ai);
+  if(rep){valid=false;reason=rep}
   else if(ai){if(!ai.isDog||(+ai.confidence||0)<.6){valid=false;reason=String(ai.reason||'AI 沒有在照片中看到狗狗')}}
   else if(!$('#confirm').checked){valid=false;reason='請勾選「我確認照片中有狗狗」';$('#confirmRow').hidden=false}
   if(!valid&&!dup&&!ai&&!$('#confirm').checked){btn.disabled=false;btn.textContent='送出回報';toast(reason);return}
@@ -860,9 +906,9 @@ async function submit(){
   if(!dup){
     const sid=newId();
     if(d.full&&!await write(()=>store.put(S.code,'photos',sid,{data:d.full.data,orig:d.full.orig,uid:S.uid,t:now()}))){btn.disabled=false;btn.textContent='送出回報';return}
-    const ok=await write(()=>store.put(S.code,'sightings',sid,{t:now(),shotAt:d.time,timeSrc:d.timeSrc||null,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,locSrc:d.loc.manual?'manual':(d.loc.src||'exif'),dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,hasFull:!!d.full,valid,reason,xp,bones,walkId:walkX?S.walk.id:null,missionId:mis&&!mis.__dup?mis.id:null,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):'',aiSuggest:ai&&ai.isDog?{matchId:ai.matchId||null,conf:+ai.matchConfidence||0,top:ai.top||null,model:ai.model||null,features:String(ai.features||'').slice(0,60),name:String(ai.suggestName||'').slice(0,12)}:null,classifiedBy:dogId&&TRAIL&&ai?'ai':null}));
+    const ok=await write(()=>store.put(S.code,'sightings',sid,{t:now(),shotAt:d.time,timeSrc:d.timeSrc||null,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,locSrc:d.loc.manual?'manual':(d.loc.src||'exif'),dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,ph:d.ph||null,hasFull:!!d.full,valid,reason,xp,bones,walkId:walkX?S.walk.id:null,missionId:mis&&!mis.__dup?mis.id:null,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):'',aiSuggest:ai&&ai.isDog?{matchId:ai.matchId||null,conf:+ai.matchConfidence||0,top:ai.top||null,model:ai.model||null,features:String(ai.features||'').slice(0,60),name:String(ai.suggestName||'').slice(0,12)}:null,classifiedBy:dogId&&TRAIL&&ai?'ai':null}));
     if(!ok){btn.disabled=false;btn.textContent='送出回報';return}
-    if(TRAIL)write(()=>gstore.put('reports',sid,{lat:d.loc.lat,lng:d.loc.lng,when:d.time||now(),t:now(),uid:S.uid,code:S.code,valid,thumb:d.thumb,dog:dogId||null,locSrc:d.loc.manual?'manual':(d.loc.src||'exif')}));
+    if(TRAIL)write(()=>gstore.put('reports',sid,{lat:d.loc.lat,lng:d.loc.lng,when:d.time||now(),t:now(),uid:S.uid,code:S.code,valid,thumb:d.thumb,ph:d.ph||null,dog:dogId||null,locSrc:d.loc.manual?'manual':(d.loc.src||'exif')}));
   }
   btn.disabled=false;btn.textContent='送出回報';
   const shot=(d.preview||d.thumb)?`<img class="rimg" src="${esc(d.preview||d.thumb)}" alt="這次回報的照片">`:'';
@@ -1147,6 +1193,7 @@ function renderClassify(){
     return `<div class="card"><div style="display:flex;gap:12px"><img src="${esc(s.thumb)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px;flex:none"><div style="flex:1;min-width:0"><b>${esc(fmtShot(s.shotAt||s.t))}</b><div class="small">${esc(g.info.teamName||g.code)} · ${esc(name(s.uid))} 回報 · <a href="${gmap(s.lat,s.lng)}" target="_blank" rel="noopener">位置</a></div>${sg.features||s.looks?`<div class="small">🤖 ${esc(sg.features||s.looks)}${hit?`<br>AI 猜是「${esc(hit.name)}」（${Math.round((+sg.conf||0)*100)}%）`:''}</div>`:''}${quick}</div></div>
     <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><select data-csel="${esc(g.code)}|${esc(s.id)}" style="flex:1;min-width:140px">${dl.map(d=>`<option value="${esc(d.id)}" ${hit&&hit.id===d.id?'selected':''}>${esc(d.name)}${d.active===false?'（已不在）':''}</option>`).join('')}<option value="__new" ${hit?'':'selected'}>＋ 新狗狗</option></select>
     <input data-cname="${esc(g.code)}|${esc(s.id)}" placeholder="新狗狗名字" value="${esc(sg.name||'')}" style="flex:1;min-width:120px"><button class="btn sm co" data-act="classify" data-key="${esc(g.code)}|${esc(s.id)}">歸類</button></div></div>`}).join('')||'<div class="card small">全部都分類好了 🎉</div>'}`;
+  if(TRAIL&&AIM&&!S.autoAI)setTimeout(autoIdentify,800);
 }
 async function classifyOne(code,sid,dogId,newName,by){
   const g=S.A.groups.find(x=>x.code===code),s=g&&g.sightings.find(x=>x.id===sid);if(!s)return false;
@@ -1163,6 +1210,21 @@ async function classifyOne(code,sid,dogId,newName,by){
   if(TRAIL){try{await gstore.patch('reports',sid,{dog:dogId})}catch(e){console.warn('report dog',e)}
     if(by!=='ai')catAddRef(dogId,s.thumb)}
   return true;
+}
+// 打開「辨識分類」時，在背景幫還沒辨識過的照片補跑 AI（一次最多 10 張，Gemini 忙就下次再補）
+async function autoIdentify(){
+  if(S.autoAI)return;S.autoAI=true;let n=0;
+  try{for(const {s,g} of unclassified()){
+    if(n>=10||S.aTab!=='classify'||!S.admin)break;
+    if(s.aiSuggest&&(s.aiSuggest.top||s.aiSuggest.tried))continue;
+    if(!s.thumb)continue;n++;
+    try{const v=await aiMatchCatalog(await (await fetch(s.thumb)).blob());
+      s.aiSuggest=v&&v.isDog?{matchId:v.matchId,conf:v.matchConfidence,top:v.top,model:v.model||null,features:String(v.features||'').slice(0,60),name:String(v.suggestName||'').slice(0,12),tried:true}:{tried:true,notDog:!!(v&&!v.isDog)};
+      try{await store.patch(g.code,'sightings',s.id,{aiSuggest:s.aiSuggest})}catch(e){}
+      if(v&&v.isDog&&v.matchId&&aiSure(v))await classifyOne(g.code,s.id,v.matchId,'','ai');
+      if(S.aTab==='classify')renderClassify();
+    }catch(e){console.warn('autoIdentify',e);break}
+  }}finally{S.autoAI=false}
 }
 async function aiClassifyAll(btn){
   const list=unclassified();let done=0,made=0;
