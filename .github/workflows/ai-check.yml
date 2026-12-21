@@ -14,6 +14,9 @@ jobs:
           FS="https://firestore.googleapis.com/v1/projects/stray-radar-ce63e/databases/(default)/documents/config/contacts?key=$KEY"
           echo "== Firestore 不帶網站來源（應被擋）"; curl -sS -m 30 "$FS" | head -c 300; echo
           echo "== Firestore 從網站來（應可用）"; curl -sS -m 30 -H "Referer: https://stray-radar.github.io/trail/" "$FS" | head -c 300; echo
+          IT="https://identitytoolkit.googleapis.com/v1/projects?key=$KEY"
+          echo "== Auth 不帶網站來源（應被擋）"; curl -sS -m 30 "$IT" | head -c 400; echo
+          echo "== Auth 從網站來（應可用）"; curl -sS -m 30 -H "Referer: https://stray-radar.github.io/trail/" "$IT" | head -c 200; echo
           for m in gemini-3-flash gemini-2.5-flash; do
             echo "== AI Logic $m（從網站來）"
             curl -sS -m 60 -X POST "https://firebasevertexai.googleapis.com/v1beta/projects/stray-radar-ce63e/models/$m:generateContent" \
