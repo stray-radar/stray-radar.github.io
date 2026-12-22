@@ -103,6 +103,14 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
 .shutter span{width:58px;height:58px;border-radius:50%;background:#fff;display:block;transition:transform .1s}.shutter:active span{transform:scale(.85)}
 .livecam.flash::after{content:"";position:absolute;inset:0;background:#fff;animation:fl .25s ease-out forwards}@keyframes fl{to{opacity:0}}
 .upmore{margin:4px 0 6px}.upmore summary{color:var(--ink2,#5d6b63);font-size:14px;cursor:pointer;padding:6px 0}
+.incbtn{width:100%;margin-top:10px;background:#fff1e8;color:#b0430f;border:1px solid #f3c3a3}
+.incform .f{display:block;margin-top:10px}.incform input:not([type=checkbox]):not([type=radio]),.incform textarea{width:100%;box-sizing:border-box}
+.incurgent{background:#ffecec;color:#a42222;border-radius:12px;padding:8px 10px;margin:8px 0}
+.increp{display:flex;gap:10px;align-items:center;background:#fff;border-radius:14px;padding:8px;margin-top:6px}.increp img{width:64px;height:64px;object-fit:cover;border-radius:10px}
+.incchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.chip{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #e3e0dc;border-radius:999px;padding:6px 10px;font-size:14px}
+.chip input{margin:0;width:auto;height:auto}.incchips .chip{margin:0;min-height:0;line-height:1.3;width:auto}.sheetx{position:absolute;right:12px;top:10px;border:0;background:none;font-size:20px;cursor:pointer}
+.incitem img{width:76px;height:76px;object-fit:cover;border-radius:12px}.lnkbtn{border:0;background:none;color:#c0441a;padding:4px 0;font:inherit;font-size:13px;cursor:pointer;text-decoration:underline}
+.incdone{margin-top:10px;color:#22a06b}
 .tpwrap{background:none;border:0}
 .lhd{margin:18px 0 6px}
 .privacy{background:#fff6ec;border:1px solid #f3d2b3;line-height:1.6}
@@ -267,7 +275,7 @@ body:not(.trail) .trailonly{display:none}
 <section class="view" id="v-sos"></section>
 <section class="view" id="v-admin">
   <div class="row" style="margin-bottom:10px"><h2 style="margin:0">管理後台</h2><button class="btn sm ghost" data-act="adminExit">回到遊戲</button></div>
-  <div class="atabs" id="atabs"><button data-at="reports">所有回報</button><button data-at="map">動物位置</button><button data-at="usage">隊伍與使用者</button><button data-at="missions">任務與活動</button><button data-at="classify">辨識分類</button><button data-at="catalog" class="trailonly">狗狗圖鑑</button><button data-at="sos">緊急電話</button></div>
+  <div class="atabs" id="atabs"><button data-at="reports">所有回報</button><button data-at="incidents">狗狗通報</button><button data-at="map">動物位置</button><button data-at="usage">隊伍與使用者</button><button data-at="missions">任務與活動</button><button data-at="classify">辨識分類</button><button data-at="catalog" class="trailonly">狗狗圖鑑</button><button data-at="sos">緊急電話</button></div>
   <div class="row small" style="margin-bottom:8px"><span id="aStamp">尚未載入</span><button class="btn sm ghost" data-act="aReload">重新整理</button></div>
   <div id="a-map" hidden>
     <div class="fig" id="amapfig"><div id="amap" class="lmap" role="region" aria-label="所有隊伍的狗狗位置"></div><div class="mapbtns"><button class="mbtn" data-act="afitAll">看全部</button></div></div>
@@ -276,6 +284,7 @@ body:not(.trail) .trailonly{display:none}
   </div>
   <div id="a-usage" hidden></div>
   <div id="a-reports" hidden></div>
+  <div id="a-incidents" hidden></div>
   <div id="a-classify" hidden></div>
   <div id="a-catalog" hidden></div>
   <div id="a-sos" hidden>
@@ -327,7 +336,7 @@ body:not(.trail) .trailonly{display:none}
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script>window.HTML_VER=57</script>
-<script src="firebase-config.js?v=57"></script>
-<script src="app.js?v=57"></script>
+<script>window.HTML_VER=58</script>
+<script src="firebase-config.js?v=58"></script>
+<script src="app.js?v=58"></script>
 </body></html>

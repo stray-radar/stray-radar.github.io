@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=57;
+const APP_VER=58;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -22,7 +22,7 @@ const ok=s=>s.valid&&!(s.flags||[]).some(f=>f!==s.uid);
 const mem={};let memCb=null;
 const memEmit=c=>{if(memCb&&S.code===c)memCb()};
 const G=c=>F.doc(F.db,'groups',c);
-mem.$g={missions:{},signups:{},bonuses:{},reports:{},catalog:{}};let gCb=null,AU=null,AUTH=null;
+mem.$g={missions:{},signups:{},bonuses:{},reports:{},catalog:{},incidents:{}};let gCb=null,AU=null,AUTH=null;
 const deepMerge=(a,b)=>{const o={...a};for(const k in b)o[k]=(o[k]&&typeof o[k]==='object'&&b[k]&&typeof b[k]==='object')?deepMerge(o[k],b[k]):b[k];return o};
 const gstore={
   async put(col,id,data){if(F)return F.setDoc(F.doc(F.db,col,id),data);mem.$g[col][id]=data;gCb&&gCb()},
@@ -145,7 +145,7 @@ async function enter(code,isMember){
   if(!isMember&&!await write(()=>store.put(code,'members',S.uid,{joinedAt:now(),name:S.nick||'隊員'})))return;
   S.code=code;ls.set('lr_code',code);S.tab='map';S.view=null;
   saveMe(code);
-  subscribe(code);subBonuses(code);render();
+  subscribe(code);subBonuses(code);render();loadMyInc();
   try{const w=JSON.parse(ls.get('lr_walk')||'null');if(w&&w.code===code&&!S.walk&&now()-w.start<6*H){S.walk=w;startWalk(true)}}catch(e){}
 }
 
@@ -560,7 +560,7 @@ function renderTrailMap(){
   const mine=S.sightings.filter(x=>x.uid===S.uid).sort((a,b)=>(b.shotAt||b.t)-(a.shotAt||a.t));
   $('#detail').innerHTML=`${near}<div class="trange">${chips}</div><div class="small">${tv==='map'?`所有玩家共 ${pts.length} 筆目擊（${people} 人回報）。每個足跡是一次目擊，同一種顏色是同一隻狗（亮橘色是還沒辨識）；點足跡可看照片。`:`所有玩家共 ${pts.length} 筆回報，你上傳過 ${mine.length} 張；依拍攝時間排序，點照片看大圖。`}</div>`;
   const allHTML=pts.length?pts.slice(0,30).map(p=>`<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="" data-photo="${esc(p.gcode||S.code)}|${esc(p.id)}">`:'<span class="tdot">🐕</span>'}<div style="flex:1"><b>${esc(fmtShot(p.when))}</b> <span class="small">（${esc(ago(p.when))}）</span><div class="small"><span class="cdot" style="background:${dogCol(p.dog)}"></span>${S.me?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.uid===S.uid?'你的回報':'其他玩家'}</div></div><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a></div>`).join(''):'<div class="card small">這段時間還沒有人回報。</div>';
-  if(tv==='list')$('#doglist').innerHTML='<h2 class="lhd">所有人的回報</h2>'+allHTML+'<h2 class="lhd">我的回報</h2>'+(mine.length?mine.slice(0,60).map(p=>{const w=p.shotAt||p.t;return `<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="" data-photo="${esc(S.code)}|${esc(p.id)}">`:''}<div style="flex:1"><b>${esc(fmtShot(w))}</b> <span class="small">（${esc(ago(w))}）</span><div class="small">${S.me&&p.lat!=null?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.valid?'已登記':'未通過'+(p.reason?'：'+esc(p.reason):'')}</div></div>${p.lat!=null?`<a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a>`:''}</div>`}).join(''):'<div class="card small">你還沒有回報過。看到狗狗就拍照回報吧！</div>');
+  if(tv==='list')$('#doglist').innerHTML='<h2 class="lhd">所有人的回報</h2>'+allHTML+'<h2 class="lhd">我的回報</h2>'+(mine.length?mine.slice(0,60).map(p=>{const w=p.shotAt||p.t;return `<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="" data-photo="${esc(S.code)}|${esc(p.id)}">`:''}<div style="flex:1"><b>${esc(fmtShot(w))}</b> <span class="small">（${esc(ago(w))}）</span><div class="small">${S.me&&p.lat!=null?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.valid?'已登記':'未通過'+(p.reason?'：'+esc(p.reason):'')}</div>${(i=>i?`<div class="small"><span class="tag" style="background:${INC_STATUS[i.status||'new'][1]};color:#fff">通報：${INC_STATUS[i.status||'new'][0]}</span>${i.forwardedTo?' ↪️ '+esc(i.forwardedTo):''}</div>`:`<button class="lnkbtn" data-act="incOpen" data-sid="${esc(p.id)}">🚨 通報這筆</button>`)(incFor(p.id))}</div>${p.lat!=null?`<a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a>`:''}</div>`}).join(''):'<div class="card small">你還沒有回報過。看到狗狗就拍照回報吧！</div>');
 }
 function renderMap(){
   if(TRAIL)return renderTrailMap();
@@ -941,12 +941,14 @@ async function submit(){
     if(d.full&&!await write(()=>store.put(S.code,'photos',sid,{data:d.full.data,orig:d.full.orig,uid:S.uid,t:now()}))){btn.disabled=false;btn.textContent='送出回報';return}
     const ok=await write(()=>store.put(S.code,'sightings',sid,{t:now(),shotAt:d.time,timeSrc:d.timeSrc||null,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,locSrc:d.loc.manual?'manual':(d.loc.src||'exif'),dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,ph:d.ph||null,hasFull:!!d.full,valid,reason,xp,bones,walkId:walkX?S.walk.id:null,missionId:mis&&!mis.__dup?mis.id:null,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):'',aiSuggest:ai&&ai.isDog?{matchId:ai.matchId||null,conf:+ai.matchConfidence||0,top:ai.top||null,model:ai.model||null,features:String(ai.features||'').slice(0,60),name:String(ai.suggestName||'').slice(0,12)}:null,classifiedBy:dogId&&TRAIL&&ai?'ai':null}));
     if(!ok){btn.disabled=false;btn.textContent='送出回報';return}
+    S.lastRep={sid,code:S.code,thumb:d.thumb,lat:d.loc.lat,lng:d.loc.lng,when:d.time||now()};
     if(TRAIL)write(()=>gstore.put('reports',sid,{lat:d.loc.lat,lng:d.loc.lng,when:d.time||now(),t:now(),uid:S.uid,code:S.code,valid,thumb:d.thumb,ph:d.ph||null,dog:dogId||null,locSrc:d.loc.manual?'manual':(d.loc.src||'exif')}));
   }
   btn.disabled=false;btn.textContent='送出回報';
   const shot=(d.preview||d.thumb)?`<img class="rimg" src="${esc(d.preview||d.thumb)}" alt="這次回報的照片">`:'';
   if(TRAIL)dog=null;
-  $('#result').innerHTML=valid?`<div class="result y">${shot}<div class="reward">任務完成 +${xp} 經驗 · +${bones} 罐頭${walkX?' <span class="x2">散步 ×2</span>':''}</div><div>${mis&&!mis.__dup?'<b>任務「'+esc(mis.title)+'」完成！</b> ':''}${dog?'守護犬「'+esc(dog.name)+'」卡片升級！':''}${capped?'今日已達 10 次滿額獎勵，之後獎勵減半。':''}回報成功${dog?'，已更新「'+esc(dog.name)+'」的位置':newDog?'，已登記新狗狗':''}。${bonus?'<b>定位器斷線中，你的照片幫牠補上了位置！</b>':''}${ai&&ai.looks?'<br><span class="small" style="color:#444">AI：'+esc(ai.looks)+'</span>':''}${!ai?'<br><span class="small" style="color:#444">未經 AI 審核</span>':''}</div></div>`:`<div class="result n">${shot}<div class="reward">沒有通過</div><div>${esc(reason)}</div></div>`;
+  const repBtn=S.lastRep&&!dup?`<button class="btn sm incbtn" data-act="incOpen" data-sid="${esc(S.lastRep.sid)}">🚨 這隻狗需要通報嗎？（受傷、追人、咬人…）</button>`:'';
+  $('#result').innerHTML=valid?`<div class="result y">${shot}<div class="reward">任務完成 +${xp} 經驗 · +${bones} 罐頭${walkX?' <span class="x2">散步 ×2</span>':''}</div><div>${mis&&!mis.__dup?'<b>任務「'+esc(mis.title)+'」完成！</b> ':''}${dog?'守護犬「'+esc(dog.name)+'」卡片升級！':''}${capped?'今日已達 10 次滿額獎勵，之後獎勵減半。':''}回報成功${dog?'，已更新「'+esc(dog.name)+'」的位置':newDog?'，已登記新狗狗':''}。${bonus?'<b>定位器斷線中，你的照片幫牠補上了位置！</b>':''}${ai&&ai.looks?'<br><span class="small" style="color:#444">AI：'+esc(ai.looks)+'</span>':''}${!ai?'<br><span class="small" style="color:#444">未經 AI 審核</span>':''}</div></div>${repBtn}`:`<div class="result n">${shot}<div class="reward">沒有通過</div><div>${esc(reason)}</div></div>${repBtn}`;
   if(walkX){S.walk.reports=(S.walk.reports||0)+1;addMat(S.walk,'bone');toast('散步回報獎勵：撿到 🦴 骨頭！',3000);saveWalk();renderWalk()}
   S.draft=null;$('#draft').hidden=true;$('#confirm').checked=false;$('#newName').value='';setTimeout(syncCam,1500);
 }
@@ -1080,7 +1082,7 @@ function adminPoints(){
 }
 function renderAdmin(){
   document.querySelectorAll('#atabs button').forEach(b=>b.classList.toggle('on',b.dataset.at===S.aTab));
-  for(const k of ['reports','map','usage','missions','sos','classify','catalog'])$('#a-'+k).hidden=k!==S.aTab;
+  for(const k of ['reports','incidents','map','usage','missions','sos','classify','catalog'])$('#a-'+k).hidden=k!==S.aTab;
   if(S.aTab==='classify'&&S.A)renderClassify();
   if(S.aTab==='sos'&&!document.activeElement.closest('#sosEdit'))renderSosEdit();
   $('#mEvOnly').hidden=$('#mKind').value!=='event';$('#mPhOnly').hidden=$('#mKind').value==='event';
@@ -1091,6 +1093,7 @@ function renderAdmin(){
   if(S.aTab==='usage')renderUsage();
   if(S.aTab==='reports')renderReports();
   if(S.aTab==='catalog')renderCatalog();
+  if(S.aTab==='incidents'){renderIncidents();if(!S.incAll)loadIncidents()}
 }
 function renderAdminMap(){
   const heat=TRAIL?trailPts(S.A.groups.flatMap(g=>g.sightings.map(x=>({...x,gcode:g.code}))),true):null;
@@ -1168,6 +1171,81 @@ async function confirmDel(btn,label,fn){
   const timer=setTimeout(()=>toast('刪除花比較久，請確認網路連線…',20000),15000);
   try{await fn(m=>{btn.textContent=m});clearTimeout(timer);toast('✅ 已刪除'+label);loadAdmin()}
   catch(e){clearTimeout(timer);console.error(e);btn.disabled=false;btn.textContent='刪除失敗，再試一次';toast('刪除失敗：'+((e&&(e.code||e.message))||'未知錯誤'),10000)}
+}
+/* ---------- 狗狗通報：把自己的回報送給我們，由我們協助通報相關單位 ---------- */
+const INC_TYPES=[['hurt','🩹 受傷或生病'],['chase','🏃 追人、追車'],['bark','📢 吠叫威嚇'],['bite','⚠️ 咬人或攻擊'],['pack','🐕‍🦺 成群聚集'],['new','🆕 新出現的狗'],['puppy','🍼 幼犬'],['other','其他']];
+const INC_STATUS={new:['已收到','#ff7a00'],doing:['處理中','#1f6bff'],sent:['已轉交相關單位','#b100ff'],done:['已結案','#22a06b']};
+function incFor(sid){return (S.myInc||[]).find(x=>x.sid===sid)}
+function openIncident(sid){
+  const s0=S.sightings.find(x=>x.id===sid)||{},lr=S.lastRep&&S.lastRep.sid===sid?S.lastRep:{};
+  const rep={sid,code:S.code,thumb:s0.thumb||lr.thumb||'',lat:s0.lat??lr.lat,lng:s0.lng??lr.lng,when:s0.shotAt||s0.t||lr.when||now()};
+  const old=incFor(sid);if(old){toast('這筆回報已經通報過了：'+(INC_STATUS[old.status]||INC_STATUS.new)[0]);return}
+  const b=document.createElement('div');b.className='sheet';b.id='incSheet';
+  const dt=new Date(rep.when),loc=v=>String(v).padStart(2,'0');
+  b.innerHTML=`<div class="sheetbox incform"><button class="sheetx" data-act="incClose" aria-label="關閉">✕</button>
+  <h3 style="font-size:20px;margin:0 0 4px">🚨 狗狗通報</h3>
+  <div class="small">填好送出後，<b>我們會幫忙通報相關單位</b>，處理進度會顯示在「我的回報」。</div>
+  <div class="small incurgent">有人被咬傷、狗受重傷或正在攻擊人？請先按「緊急」直接打電話，不要等我們轉交。</div>
+  <div class="increp">${rep.thumb?`<img src="${esc(rep.thumb)}" alt="">`:''}<div class="small">${esc(fmtShot(rep.when))}<br>${rep.lat!=null?`📍 ${(+rep.lat).toFixed(5)}, ${(+rep.lng).toFixed(5)} · <a href="${gmap(rep.lat,rep.lng)}" target="_blank" rel="noopener">看位置</a>`:'沒有位置'}</div></div>
+  <label class="f">狀況（可複選）*</label><div class="incchips">${INC_TYPES.map(([k,l])=>`<label class="chip"><input type="checkbox" name="incType" value="${k}">${l}</label>`).join('')}</div>
+  <label class="f">有人受傷嗎？*</label><div class="incchips"><label class="chip"><input type="radio" name="incInj" value="no" checked>沒有</label><label class="chip"><input type="radio" name="incInj" value="yes">有人受傷</label><label class="chip"><input type="radio" name="incInj" value="unk">不確定</label></div>
+  <label class="f" for="incCount">狗的數量</label><input id="incCount" type="number" min="1" max="30" value="1" style="width:90px">
+  <label class="f" for="incPlace">地點補充（大樓、路口、地標）</label><input id="incPlace" maxlength="60" placeholder="例如：活動中心後面停車場">
+  <label class="f" for="incWhen">發生時間</label><input id="incWhen" type="datetime-local" value="${dt.getFullYear()}-${loc(dt.getMonth()+1)}-${loc(dt.getDate())}T${loc(dt.getHours())}:${loc(dt.getMinutes())}">
+  <label class="f" for="incDesc">發生了什麼事？*</label><textarea id="incDesc" rows="3" maxlength="400" placeholder="例如：黑狗右後腳一拐一拐的，一直舔傷口；或：三隻狗追著騎車的人吠"></textarea>
+  <details class="upmore"><summary>留下聯絡方式（選填，方便相關單位回覆你）</summary>
+    <label class="f" for="incName">稱呼</label><input id="incName" maxlength="20" value="${esc(S.nick||'')}">
+    <label class="f" for="incContact">電話或 Email</label><input id="incContact" maxlength="60" placeholder="只有管理員看得到">
+    <label class="check"><input type="checkbox" id="incReply"> 處理結果請聯絡我</label>
+  </details>
+  <div class="small" style="margin-top:8px">通報內容只有你和管理員看得到；我們轉交相關單位時，會附上照片、時間和位置。</div>
+  <button class="btn co" style="width:100%;margin-top:12px" data-act="incSend" data-sid="${esc(sid)}">送出通報</button></div>`;
+  b.addEventListener('click',e=>{if(e.target===b)b.remove()});
+  document.body.append(b);b.__rep=rep;
+}
+async function sendIncident(btn){
+  const b=$('#incSheet');if(!b)return;const rep=b.__rep;
+  const types=[...b.querySelectorAll('[name=incType]:checked')].map(x=>x.value),desc=$('#incDesc').value.trim();
+  if(!types.length){toast('請至少選一個狀況');return}
+  if(desc.length<4){toast('請簡單描述發生了什麼事');$('#incDesc').focus();return}
+  const w=new Date($('#incWhen').value).getTime();
+  const doc={sid:rep.sid,code:rep.code,uid:S.uid,nick:S.nick||'',types,injured:(b.querySelector('[name=incInj]:checked')||{}).value||'no',
+    count:Math.max(1,Math.min(30,+$('#incCount').value||1)),place:$('#incPlace').value.trim().slice(0,60),when:isFinite(w)?w:rep.when,
+    desc:desc.slice(0,400),lat:rep.lat??null,lng:rep.lng??null,thumb:rep.thumb||null,
+    contactName:$('#incName').value.trim().slice(0,20),contact:$('#incContact').value.trim().slice(0,60),wantReply:$('#incReply').checked,
+    status:'new',t:now(),trail:TRAIL};
+  btn.disabled=true;btn.textContent='送出中…';
+  const id=newId();
+  if(await write(()=>gstore.put('incidents',id,doc))){
+    S.myInc=(S.myInc||[]).concat([{...doc,id}]);b.remove();
+    toast('已收到通報，我們會幫忙通報相關單位 🙏',5000);
+    const rb=document.querySelector(`[data-act=incOpen][data-sid="${rep.sid}"]`);if(rb){rb.outerHTML='<div class="small incdone">✅ 已通報，我們會幫忙通報相關單位</div>'}
+    if(TRAIL&&S.view==='map')renderTrailMap();
+  }else{btn.disabled=false;btn.textContent='送出通報'}
+}
+// 後台：通報清單
+function renderIncidents(){
+  const L0=(S.incAll||[]).slice().sort((a,b)=>b.t-a.t),f=S.incFilt||'open';
+  const L1=L0.filter(x=>f==='all'||(f==='open'?x.status!=='done':x.status===f));
+  const lab=k=>(INC_TYPES.find(t=>t[0]===k)||[k,k])[1];
+  $('#a-incidents').innerHTML=`<div class="card"><h3 style="font-size:20px">狗狗通報</h3><div class="small">玩家從自己的回報送出的通報。要轉交給哪個單位還沒決定前，可以先在這裡追蹤、改狀態和寫備註，玩家會在「我的回報」看到進度。</div>
+  <div class="trange" style="margin-top:8px">${[['open','未結案'],['new','已收到'],['doing','處理中'],['sent','已轉交'],['done','已結案'],['all','全部']].map(([k,l])=>`<button class="mbtn ${f===k?'on':''}" data-incf="${k}">${l}（${k==='all'?L0.length:L0.filter(x=>k==='open'?x.status!=='done':x.status===k).length}）</button>`).join('')}</div></div>
+  ${L1.map(x=>`<div class="card incitem"><div style="display:flex;gap:10px">${x.thumb?`<img src="${esc(x.thumb)}" alt="" data-photo="${esc(x.code)}|${esc(x.sid)}">`:''}<div style="flex:1;min-width:0">
+   <div><span class="tag" style="background:${INC_STATUS[x.status||'new'][1]};color:#fff">${INC_STATUS[x.status||'new'][0]}</span> ${x.injured==='yes'?'<span class="tag bad">有人受傷</span>':''} <b>${x.types.map(lab).join('、')}</b></div>
+   <div class="small">${esc(fmtShot(x.when))} · ${x.count} 隻 · ${esc(x.nick||'玩家')}（隊伍 ${esc(x.code)}）</div>
+   <div style="margin:4px 0">${esc(x.desc)}</div>
+   <div class="small">📍 ${esc(x.place||'')} ${x.lat!=null?`<a href="${gmap(x.lat,x.lng)}" target="_blank" rel="noopener">看位置</a>`:''}</div>
+   ${x.contact||x.contactName?`<div class="small">☎️ ${esc(x.contactName||'')} ${esc(x.contact||'')}${x.wantReply?' · 希望收到回覆':''}</div>`:''}
+   ${x.forwardedTo?`<div class="small">↪️ 已轉交：${esc(x.forwardedTo)}</div>`:''}${x.adminNote?`<div class="small">📝 ${esc(x.adminNote)}</div>`:''}
+   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${Object.entries(INC_STATUS).map(([k,[l]])=>`<button class="btn sm ${x.status===k?'':'ghost'}" data-act="incStatus" data-id="${esc(x.id)}" data-st="${k}">${l}</button>`).join('')}<button class="btn sm ghost" data-act="incNote" data-id="${esc(x.id)}">寫備註／轉交單位</button></div>
+  </div></div></div>`).join('')||'<div class="card small">目前沒有通報。</div>'}`;
+}
+async function loadIncidents(){
+  try{S.incAll=F?(await F.getDocs(F.query(F.collection(F.db,'incidents'),F.orderBy('t','desc'),F.limit(300)))).docs.map(d=>({...d.data(),id:d.id})):Object.entries(mem.$g.incidents||{}).map(([id,v])=>({...v,id}))}catch(e){console.warn('incidents',e);S.incAll=[]}
+  if(S.aTab==='incidents')renderIncidents();
+}
+async function loadMyInc(){
+  try{S.myInc=F?(await F.getDocs(F.query(F.collection(F.db,'incidents'),F.where('uid','==',S.uid)))).docs.map(d=>({...d.data(),id:d.id})):Object.entries(mem.$g.incidents||{}).map(([id,v])=>({...v,id})).filter(x=>x.uid===S.uid)}catch(e){console.warn('myInc',e)}
 }
 /* ---------- 後台：所有回報 ---------- */
 const RFILT={all:'全部',today:'今天',d7:'7 天',uncls:'未分類',bad:'未通過'};
@@ -1386,6 +1464,7 @@ document.addEventListener('click',async e=>{
     if(a==='catEdit'){const d=catFind(id);if(!d)return;const v=prompt('「'+d.name+'」的外觀描述（毛色分布、白毛位置、耳朵、體型、項圈）',d.looks||'');if(v!=null)gstore.patch('catalog',id,{looks:v.slice(0,120)});return}
     if(a==='classifyQuick'){const [c,sid]=ca.dataset.key.split('|');ca.disabled=true;classifyOne(c,sid,ca.dataset.dog,'').then(ok=>{if(ok){toast('已歸類');renderClassify()}});return}
   }
+  const inf=e.target.closest('[data-incf]');if(inf){S.incFilt=inf.dataset.incf;renderIncidents();return}
   const rf=e.target.closest('[data-rfilt]');if(rf){S.rFilt=rf.dataset.rfilt;renderReports();return}
   const ph=e.target.closest('[data-photo]');if(ph){const [c,id]=ph.dataset.photo.split('|');openPhoto(c,id,ph.getAttribute('src'));return}
   const zm=e.target.closest('[data-zoom]');if(zm){const b=document.createElement('div');b.className='sheet';b.innerHTML=`<div class="sheetbox" style="padding:8px" data-act="zoomClose"><img src="${zm.dataset.zoom}" style="width:100%;border-radius:12px;display:block" alt=""></div>`;b.addEventListener('click',()=>b.remove());document.body.append(b);return}
@@ -1402,6 +1481,13 @@ document.addEventListener('click',async e=>{
   if(act==='join')joinGroup();
   if(act==='submit')submit();
   if(act==='shoot'){shoot();return}
+  if(act==='incOpen'){openIncident(a.dataset.sid);return}
+  if(act==='incClose'){const b=$('#incSheet');if(b)b.remove();return}
+  if(act==='incSend'){sendIncident(a);return}
+  if((act==='incStatus'||act==='incNote')&&S.isAdmin){const x=(S.incAll||[]).find(y=>y.id===a.dataset.id);if(!x)return;let patch;
+    if(act==='incStatus')patch={status:a.dataset.st,updatedAt:now()};
+    else{const fw=prompt('轉交給哪個單位？（沒有就留空）',x.forwardedTo||'');if(fw==null)return;const nt=prompt('備註（玩家看不到）',x.adminNote||'');if(nt==null)return;patch={forwardedTo:fw.trim().slice(0,60),adminNote:nt.trim().slice(0,200),updatedAt:now()};if(patch.forwardedTo&&x.status!=='done')patch.status='sent'}
+    write(()=>gstore.patch('incidents',x.id,patch)).then(ok=>{if(ok){Object.assign(x,patch);renderIncidents();toast('已更新')}});return}
   if(act==='pick'){S.pick=true;S.tab='map';render();$('#mapfig').classList.add('pick');$('#mapfig').scrollIntoView({behavior:'smooth',block:'center'});if(!S.draft.loc)locateMe()}
   if(act==='cancelPick'){S.pick=false;$('#mapfig').classList.remove('pick');render();$('#reportBox').scrollIntoView({behavior:'smooth',block:'start'})}
   if(act==='toggleAdd'){const f=$('#addDog');f.hidden=!f.hidden}

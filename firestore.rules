@@ -56,6 +56,13 @@ service cloud.firestore {
       allow read, write: if (signedIn() && request.auth.uid == uid) || isAdmin();
     }
 
+    // 狗狗通報：玩家只能送出自己的通報、看自己的；管理員可以看全部、改狀態
+    match /incidents/{id} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'new';
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
     // 狗狗圖鑑：登入者可讀（AI 辨識要用），只有管理員能改
     match /catalog/{id} {
       allow read: if signedIn();

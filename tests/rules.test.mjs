@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDocs, collection, deleteDoc, writeBatch, query, where, updateDoc } from 'firebase/firestore';
+import { doc, setDoc, getDocs, collection, deleteDoc, writeBatch, query, where, updateDoc, getDoc } from 'firebase/firestore';
 import fs from 'fs';
 const env = await initializeTestEnvironment({ projectId: 'demo-stray', firestore: { rules: fs.readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } });
 const seed = async (code, n) => env.withSecurityRulesDisabled(async c => {
@@ -54,6 +54,14 @@ await run('player cannot delete report', () => assertFails(deleteDoc(doc(strange
 await run('player can read catalog', () => assertSucceeds(getDocs(collection(bob, 'catalog'))));
 await run('player cannot edit catalog', () => assertFails(setDoc(doc(bob, 'catalog/x'), { name: 'x' })));
 await run('admin can edit catalog', () => assertSucceeds(setDoc(doc(admin, 'catalog/x'), { name: 'x' })));
+const INC = { uid: 'eve', sid: 's1', code: 'X', types: ['hurt'], desc: '腳受傷', status: 'new', t: 1 };
+await run('player can send own incident', () => assertSucceeds(setDoc(doc(stranger, 'incidents/i1'), INC)));
+await run('player cannot send as someone else', () => assertFails(setDoc(doc(stranger, 'incidents/i2'), { ...INC, uid: 'bob' })));
+await run('player cannot pre-set status', () => assertFails(setDoc(doc(stranger, 'incidents/i3'), { ...INC, status: 'done' })));
+await run('player can read own incident', () => assertSucceeds(getDoc(doc(stranger, 'incidents/i1'))));
+await run('others cannot read incident', () => assertFails(getDoc(doc(bob, 'incidents/i1'))));
+await run('player cannot change status', () => assertFails(updateDoc(doc(stranger, 'incidents/i1'), { status: 'done' })));
+await run('admin can change status', () => assertSucceeds(updateDoc(doc(admin, 'incidents/i1'), { status: 'doing' })));
 console.log(results.join('\n'));
 await env.cleanup();
 if (results.some(r => r.startsWith('FAIL') && !r.includes('old method'))) process.exit(1);
