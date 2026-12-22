@@ -15,6 +15,15 @@ service cloud.firestore {
       allow get: if signedIn() && request.auth.uid == uid;
       allow list, write: if false;
     }
+    // 連結碼：把瀏覽器的隊伍帶進 App（10 分鐘有效）
+    match /links/{id} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid && request.resource.data.appUid == null;
+      allow get: if signedIn();
+      allow update: if signedIn() && resource.data.appUid == null && request.time.toMillis() < resource.data.exp
+                    && request.resource.data.appUid == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['appUid', 'claimedAt']);
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
 
     match /groups/{code} {
       allow get: if signedIn();

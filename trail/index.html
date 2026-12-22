@@ -114,6 +114,8 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
 #mapfig{position:relative}.maplock{position:absolute;inset:0;z-index:500;display:grid;place-items:center;text-align:center;padding:20px;background:#fffd;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}.maplock[hidden]{display:none}
 .lchart{width:100%;height:auto;display:block}.lleg{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;margin:4px 0}.lleg i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .ubar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:#eef0ee;min-width:90px}.ubar i{display:block;height:100%}tr.sel{background:#fff3ec}
+.linkcode{font:900 44px/1.2 "Noto Sans TC",monospace;letter-spacing:.12em;margin:14px 0;color:#ff5a36}
+html:not(.inapp) .appOnly{display:none}
 .tpwrap{background:none;border:0}
 .lhd{margin:18px 0 6px}
 .privacy{background:#fff6ec;border:1px solid #f3d2b3;line-height:1.6}
@@ -218,6 +220,7 @@ body:not(.trail) .trailonly{display:none}
     <button class="btn co" style="width:100%;margin-top:8px" data-act="goIn">進入基地</button>
   </div>
   <button class="btn ghost" style="width:100%;margin-top:16px" data-act="restore">已綁定過？用 Google 找回進度</button>
+  <button class="btn ghost appOnly" style="width:100%;margin-top:8px" data-act="linkUse">📱 已經在瀏覽器玩過？輸入連結碼帶入進度</button>
   <p style="text-align:center;margin-top:24px"><button class="btn sm ghost" data-act="adminLogin">管理員登入</button></p>
 </section>
 
@@ -334,8 +337,8 @@ body:not(.trail) .trailonly{display:none}
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script>window.HTML_VER=63</script>
+<script>window.HTML_VER=64</script>
 <script>window.APP_MODE="trail"</script>
-<script src="../firebase-config.js?v=63"></script>
-<script src="../app.js?v=63"></script>
+<script src="../firebase-config.js?v=64"></script>
+<script src="../app.js?v=64"></script>
 </body></html>

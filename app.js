@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=63;
+const APP_VER=64;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -1053,7 +1053,7 @@ function renderTeam(){
   ($('#teamPart')||{}).innerHTML=`<div class="card teamcard">
     <div class="row"><div><div class="small">我的隊伍</div><b style="font-size:17px">${esc((S.group||{}).teamName||'我的隊伍')}</b></div><span class="chip">代碼 <b>${esc(S.code)}</b></span></div>
     <div class="mchips">${S.members.map(m=>`<span class="mchip">${esc(who(m.id))}</span>`).join('')}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="copy">分享邀請</button>${u&&u.isAnonymous?'<button class="btn sm ghost" data-act="bind">綁定 Google 保存進度</button>':''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="copy">分享邀請</button>${IN_APP?'':'<button class="btn sm ghost" data-act="linkMake">📱 把進度帶到手機 App</button>'}${u&&u.isAnonymous?'<button class="btn sm ghost" data-act="bind">綁定 Google 保存進度</button>':''}</div>
     ${S.mode==='demo'?'<div class="banner" style="margin-top:8px">示範模式：資料只存在這個畫面。</div>':''}
     <details class="tmore"><summary class="small">更多</summary>
       ${u&&!u.isAnonymous?`<div class="small" style="margin:6px 0">已綁定 Google：${esc(u.email||'')}</div>`:''}
@@ -1551,9 +1551,36 @@ function inAppLoginNotice(next){
   const b=document.createElement('div');b.className='sheet';
   b.innerHTML=`<div class="sheetbox"><button class="sheetx" aria-label="關閉">✕</button><h3 style="font-size:20px;margin:0 0 8px">App 裡不能用 Google 登入</h3>
   <p class="small">Google 規定不能在 App 裡面登入 Google 帳號，所以這個功能要改用瀏覽器。</p>
-  ${next==='admin'?`<p><b>管理員：</b>請用 Chrome 打開<br><code>stray-radar.github.io/trail/#admin</code></p>`:`<p><b>想找回進度：</b>在 App 裡直接用「加入隊伍」輸入你的<b>隊伍代碼</b>，隊伍的進度和小島都會回來。<br><span class="small">忘記代碼的話，用 Chrome 打開 stray-radar.github.io/trail/ 按「用 Google 找回進度」，就能看到代碼。</span></p>`}
+  ${next==='admin'?`<p><b>管理員：</b>後台請用 Chrome 打開<br><code>stray-radar.github.io/trail/#admin</code> 登入。</p>`:`<p><b>想把瀏覽器裡的進度帶進 App：</b>用 Chrome 打開 stray-radar.github.io/trail/ → 基地 → 隊伍卡片按「📱 把進度帶到手機 App」，會出現 6 位數連結碼，再回到 App 按「輸入連結碼」填進去。</p><button class="btn ghost" style="width:100%;margin-bottom:8px" data-act="linkUse">輸入連結碼</button>`}
   <button class="btn co" style="width:100%">知道了</button></div>`;
   b.addEventListener('click',e=>{if(e.target===b||e.target.closest('button'))b.remove()});document.body.append(b);
+}
+/* ---------- 連結碼：把瀏覽器裡的隊伍（和管理員身分）帶進 Android App ---------- */
+async function linkMake(){
+  if(!F){toast('示範模式不能用');return}
+  const code=String(Math.floor(100000+Math.random()*900000));
+  const doc={uid:S.uid,code:S.code||null,nick:S.nick||'',exp:now()+10*60*1000,appUid:null,claimedAt:null,t:now()};
+  if(!await write(()=>F.setDoc(F.doc(F.db,'links',code),doc)))return;
+  const b=document.createElement('div');b.className='sheet';b.id='linkSheet';
+  b.innerHTML=`<div class="sheetbox" style="text-align:center"><button class="sheetx" aria-label="關閉">✕</button><h3 style="font-size:20px;margin:0 0 6px">把進度帶到手機 App</h3>
+  <div class="small">在 App 裡按「輸入連結碼」，填入下面這組數字（10 分鐘內有效）</div><div class="linkcode">${code.slice(0,3)} ${code.slice(3)}</div>
+  <div class="small" id="linkSt">等待 App 輸入中…</div></div>`;
+  b.addEventListener('click',e=>{if(e.target===b||e.target.closest('.sheetx')){b.remove();un&&un()}});document.body.append(b);
+  const un=F.onSnapshot(F.doc(F.db,'links',code),async d=>{const x=d.data();if(!x||!x.appUid)return;
+    const st=$('#linkSt');if(st)st.innerHTML='✅ 已連結！App 那邊已經進入你的隊伍';un();
+    try{await F.deleteDoc(F.doc(F.db,'links',code))}catch{}});
+}
+function linkUse(){
+  const v=(prompt('輸入瀏覽器上顯示的 6 位數連結碼')||'').replace(/\D/g,'');if(!v)return;
+  if(v.length!==6){toast('連結碼是 6 位數字');return}
+  (async()=>{try{const d=await F.getDoc(F.doc(F.db,'links',v));const x=d.exists()?d.data():null;
+    if(!x||x.exp<now()||x.appUid){toast('連結碼不對或已過期，請在瀏覽器重新產生',6000);return}
+    await F.updateDoc(F.doc(F.db,'links',v),{appUid:S.uid,claimedAt:now()});
+    if(x.nick){ls.set('lr_nick',x.nick);S.nick=x.nick;const n=$('#nick');if(n)n.value=x.nick}
+    document.querySelectorAll('.sheet').forEach(b=>b.remove());
+    if(x.code){await joinTeam(x.code)}
+    toast('✅ 已連結，進入你的隊伍了',5000);
+  }catch(e){console.warn(e);toast('連結失敗：'+(e.code||e.message))}})();
 }
 async function googleSignIn(next){
   if(IN_APP){inAppLoginNotice(next);return null}
@@ -1646,6 +1673,8 @@ document.addEventListener('click',async e=>{
   if(act==='join')joinGroup();
   if(act==='submit')submit();
   if(act==='shoot'){shoot();return}
+  if(act==='linkMake'){linkMake();return}
+  if(act==='linkUse'){linkUse();return}
   if(act==='uReload'&&S.isAdmin){S.sess=null;renderUsage();return}
   if(act==='scanInvalid'&&S.isAdmin){scanInvalid(a);return}
   if(act==='markInvalid'&&S.isAdmin){const [c,sid]=a.dataset.key.split('|');const g=S.A.groups.find(x=>x.code===c),s=g&&g.sightings.find(x=>x.id===sid);if(!s)return;

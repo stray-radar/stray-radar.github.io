@@ -71,6 +71,12 @@ await run('player can update own session', () => assertSucceeds(setDoc(doc(stran
 await run('player cannot log as others', () => assertFails(setDoc(doc(stranger, 'sessions/x2'), { ...SES, uid: 'bob' })));
 await run('player cannot read sessions', () => assertFails(getDoc(doc(stranger, 'sessions/x1'))));
 await run('admin can read sessions', () => assertSucceeds(getDocs(collection(admin, 'sessions'))));
+const LK = { uid: 'eve', code: 'X', nick: 'e', exp: Date.now() + 600000, appUid: null, claimedAt: null };
+await run('player can make link code', () => assertSucceeds(setDoc(doc(stranger, 'links/123456'), LK)));
+await run('app can claim link code', () => assertSucceeds(updateDoc(doc(bob, 'links/123456'), { appUid: 'bob', claimedAt: 1 })));
+await run('link cannot be claimed twice', () => assertFails(updateDoc(doc(admin, 'links/123456'), { appUid: 'alice', claimedAt: 2 })));
+await run('player cannot make admins', () => assertFails(setDoc(doc(stranger, 'admins/zzz'), { role: 'admin', linkedFrom: 'eve' })));
+await run('admin cannot create admins either', () => assertFails(setDoc(doc(admin, 'admins/bobapp'), { role: 'admin', linkedFrom: 'alice' })));
 console.log(results.join('\n'));
 await env.cleanup();
 if (results.some(r => r.startsWith('FAIL') && !r.includes('old method'))) process.exit(1);
