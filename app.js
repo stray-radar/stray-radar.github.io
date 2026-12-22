@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=59;
+const APP_VER=60;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -1404,7 +1404,18 @@ function authErrBox(e,act){
   const old=$('#authErr');old&&old.remove();
   (S.view==='start'?$('#v-start'):S.view==='base'?$('#v-base'):$('#app')).append(box);box.scrollIntoView({behavior:'smooth'});
 }
+// 在 Android App 裡（WebView）Google 不允許登入，跳去瀏覽器會出現「The requested action is invalid」
+const IN_APP=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())||/; wv\)/.test(navigator.userAgent);
+function inAppLoginNotice(next){
+  const b=document.createElement('div');b.className='sheet';
+  b.innerHTML=`<div class="sheetbox"><button class="sheetx" aria-label="關閉">✕</button><h3 style="font-size:20px;margin:0 0 8px">App 裡不能用 Google 登入</h3>
+  <p class="small">Google 規定不能在 App 裡面登入 Google 帳號，所以這個功能要改用瀏覽器。</p>
+  ${next==='admin'?`<p><b>管理員：</b>請用 Chrome 打開<br><code>stray-radar.github.io/trail/#admin</code></p>`:`<p><b>想找回進度：</b>在 App 裡直接用「加入隊伍」輸入你的<b>隊伍代碼</b>，隊伍的進度和小島都會回來。<br><span class="small">忘記代碼的話，用 Chrome 打開 stray-radar.github.io/trail/ 按「用 Google 找回進度」，就能看到代碼。</span></p>`}
+  <button class="btn co" style="width:100%">知道了</button></div>`;
+  b.addEventListener('click',e=>{if(e.target===b||e.target.closest('button'))b.remove()});document.body.append(b);
+}
 async function googleSignIn(next){
+  if(IN_APP){inAppLoginNotice(next);return null}
   const cu=AUTH.currentUser;
   if(cu&&cu.providerData.some(p=>p.providerId==='google.com'))return cu;
   const prov=new AU.GoogleAuthProvider();
@@ -1416,6 +1427,7 @@ async function googleSignIn(next){
   }
 }
 async function redirectLogin(next){
+  if(IN_APP){inAppLoginNotice(next);return}
   try{sessionStorage.setItem('lr_after',next||'')}catch{}
   const prov=new AU.GoogleAuthProvider(),cu=AUTH.currentUser;
   if(cu&&cu.isAnonymous)await AU.linkWithRedirect(cu,prov);else await AU.signInWithRedirect(AUTH,prov);
