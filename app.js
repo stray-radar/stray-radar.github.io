@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=56;
+const APP_VER=57;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -745,6 +745,7 @@ const onFile=async e=>{
     if(ex.lat==null||!ex.time)ex=await exifFallback(buf,ex);
     // 沒有拍攝時間標籤時，退而用檔案的修改時間（很多手機選檔時會保留）
     let timeSrc=ex.time?'exif':null;
+    if(!ex.time&&e.live){ex.time=e.live;timeSrc='camera'}
     if(!ex.time&&f.lastModified&&now()-f.lastModified>2*60*1000&&now()-f.lastModified<60*24*H){ex.time=f.lastModified;timeSrc='file'}
     S.draft={hash:hashBuf(buf),ph:dHash(img),thumb:shrink(img,360,.82),preview:shrink(img,1200,.9),full:fullPhoto(img,f,buf),small:await shrink(img,1024,.86,true),time:ex.time||null,timeSrc,loc:ex.lat!=null?{lat:ex.lat,lng:ex.lng,manual:false,src:'exif'}:null,exif:ex.lat!=null,from:e.target.id};
     showDraft();identify(S.draft);
@@ -758,7 +759,38 @@ const onFile=async e=>{
   }catch(err){toast(isIOS?'讀不了這張照片，請再選一次':'讀不了這張照片（HEIC 格式在 Android 上無法顯示），請改選 JPG 照片',5000)}
   e.target.value='';
 };
-$('#file2').addEventListener('change',onFile);
+$('#file2').addEventListener('change',e=>{const u=$('#upMore');if(u)u.open=false;onFile(e)});
+/* ---------- 打開就是相機：App 內即時取景，按快門就拍 ---------- */
+let CAM=null,camBusy=false;
+function camWanted(){return !!S.code&&!S.admin&&(S.view||'map')==='map'&&S.tab==='map'&&!S.draft&&!S.pick&&!document.hidden}
+async function syncCam(){
+  const box=$('#liveCam');if(!box)return;
+  if(!camWanted()){stopCam();box.hidden=!!S.draft;return}
+  box.hidden=false;if(CAM||camBusy)return;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camFail('這個瀏覽器不能在 App 裡開相機');return}
+  camBusy=true;$('#camHint').textContent='開啟相機中…';$('#camHint').hidden=false;
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}},audio:false});
+    if(!camWanted()){st.getTracks().forEach(t=>t.stop());return}
+    CAM=st;const v=$('#camVideo');v.srcObject=st;await v.play().catch(()=>{});
+    $('#camHint').hidden=true;$('#camFallback').hidden=true;
+    // 順便先抓好定位，按快門時就能馬上用
+    if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>{S.me={lat:p.coords.latitude,lng:p.coords.longitude,t:now(),acc:Math.round(p.coords.accuracy)}},()=>{},{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
+  }catch(e){console.warn('camera',e);camFail(e&&e.name==='NotAllowedError'?'相機權限被拒絕了。請到手機設定允許相機，或用下面的按鈕拍照':'沒辦法開啟相機，請用下面的按鈕拍照')}
+  finally{camBusy=false}
+}
+function camFail(msg){stopCam();const h=$('#camHint');h.textContent=msg;h.hidden=false;$('#liveCam').hidden=true;$('#camFallback').hidden=false;S.camFailed=msg}
+function stopCam(){if(CAM){CAM.getTracks().forEach(t=>t.stop());CAM=null}const v=$('#camVideo');if(v)v.srcObject=null}
+async function shoot(){
+  const v=$('#camVideo');if(!CAM||!v.videoWidth){toast('相機還沒準備好');return}
+  const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+  $('#liveCam').classList.add('flash');setTimeout(()=>$('#liveCam').classList.remove('flash'),300);
+  const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.92));if(!blob){toast('拍照失敗，請再試一次');return}
+  const f=new File([blob],'camera-'+now()+'.jpg',{type:'image/jpeg',lastModified:now()});
+  stopCam();
+  await onFile({live:now(),target:{id:'cam',files:[f],value:''}});
+}
+document.addEventListener('visibilitychange',syncCam);
 $('#cam').addEventListener('change',onFile);
 function fillDogSel(){
   if(TRAIL){const lb=document.querySelector('label[for=dogSel]');if(lb)lb.hidden=true;$('#dogSel').hidden=true;$('#dogSel').innerHTML='<option value="__none">（足跡版不分辨個別狗狗）</option>';$('#dogSel').value='__none';$('#newName').hidden=true;$('#confirmRow').hidden=!!(S.draft&&S.draft.aiState==='done'&&S.draft.ai);return}
@@ -775,10 +807,11 @@ function showDraft(){
   $('#pImg').src=d.preview||d.thumb;
   const old=d.time&&now()-d.time>48*H;
   $('#pMeta').innerHTML=`<div class="${d.loc?'good':'bad'}">${d.loc?(d.loc.manual?'📍 已手動選擇地點':d.loc.src==='device'?'📍 手機定位'+(d.loc.acc?'（誤差約 '+d.loc.acc+' 公尺）':'')+(d.time&&now()-d.time>15*60*1000?'<br><span class="small" style="color:#b0663f">⚠️ 這張是 '+ago(d.time)+'拍的，現在位置可能不是拍照地點，不對的話請在地圖上點選</span>':''):d.loc.src==='timematch'?'🕒 用拍攝時間對照路線推算':'📍 照片 GPS 標籤')+`<br><span class="small">${d.loc.lat.toFixed(5)}, ${d.loc.lng.toFixed(5)}</span>`:'照片沒有地點資訊，請按「使用我現在的位置」或在地圖上選擇'}</div>
-  <div class="${old?'bad':''}">拍攝時間：${d.time?esc(new Date(d.time).toLocaleString('zh-TW',{weekday:'short',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})):'未知（會用上傳時間）'} <span class="small">${{exif:'📷 照片標籤',file:'🗂 檔案時間',manual:'✏️ 手動填寫'}[d.timeSrc]||''}</span>${old?'<br><span class="small">較舊的照片，會依拍攝時間登記</span>':''}</div>
+  <div class="${old?'bad':''}">拍攝時間：${d.time?esc(new Date(d.time).toLocaleString('zh-TW',{weekday:'short',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})):'未知（會用上傳時間）'} <span class="small">${{exif:'📷 照片標籤',camera:'📸 剛剛現場拍攝',file:'🗂 檔案時間',manual:'✏️ 手動填寫'}[d.timeSrc]||''}</span>${old?'<br><span class="small">較舊的照片，會依拍攝時間登記</span>':''}</div>
   <div class="small">${AIM?'AI 會自動辨識特徵並幫你選是哪一隻':'請勾選確認照片中有狗狗；不實回報會被隊友檢舉'}</div>`;
   $('#pickBtn').textContent=d.loc?'改在地圖上選擇地點':'在地圖上選擇地點';$('#gpsBtn').hidden=!!(d.loc&&!d.loc.manual);$('#gpsBtn').textContent='使用我現在的位置';
   fillDogSel();renderAi();
+  syncCam();
 }
 // AI 智慧辨識：選完照片就開始，辨識特徵並比對是哪一隻
 // AI 有時會在 JSON 後面多寫字：從第一個 { 開始，找出能成功解析的最短物件
@@ -915,7 +948,7 @@ async function submit(){
   if(TRAIL)dog=null;
   $('#result').innerHTML=valid?`<div class="result y">${shot}<div class="reward">任務完成 +${xp} 經驗 · +${bones} 罐頭${walkX?' <span class="x2">散步 ×2</span>':''}</div><div>${mis&&!mis.__dup?'<b>任務「'+esc(mis.title)+'」完成！</b> ':''}${dog?'守護犬「'+esc(dog.name)+'」卡片升級！':''}${capped?'今日已達 10 次滿額獎勵，之後獎勵減半。':''}回報成功${dog?'，已更新「'+esc(dog.name)+'」的位置':newDog?'，已登記新狗狗':''}。${bonus?'<b>定位器斷線中，你的照片幫牠補上了位置！</b>':''}${ai&&ai.looks?'<br><span class="small" style="color:#444">AI：'+esc(ai.looks)+'</span>':''}${!ai?'<br><span class="small" style="color:#444">未經 AI 審核</span>':''}</div></div>`:`<div class="result n">${shot}<div class="reward">沒有通過</div><div>${esc(reason)}</div></div>`;
   if(walkX){S.walk.reports=(S.walk.reports||0)+1;addMat(S.walk,'bone');toast('散步回報獎勵：撿到 🦴 骨頭！',3000);saveWalk();renderWalk()}
-  S.draft=null;$('#draft').hidden=true;$('#confirm').checked=false;$('#newName').value='';
+  S.draft=null;$('#draft').hidden=true;$('#confirm').checked=false;$('#newName').value='';setTimeout(syncCam,1500);
 }
 const fmtShot=t=>new Date(t).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 function renderRecent(){
@@ -1335,6 +1368,7 @@ function render(){
   if(TRAIL&&!document.getElementById('trailTag'))document.querySelector('header h1').insertAdjacentHTML('beforeend','<small id="trailTag" class="ttag">足跡版</small>')
   if(v==='admin')renderAdmin();
   if(v==='map')renderRecent();
+  setTimeout(syncCam,0);
 }
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab]');if(t){if(S.battle)stopBattle();S.bDone=false;S.tab=t.dataset.tab;if(S.pick){S.pick=false;$('#mapfig').classList.remove('pick')}render();return}
@@ -1367,6 +1401,7 @@ document.addEventListener('click',async e=>{
   if(act==='create')createGroup();
   if(act==='join')joinGroup();
   if(act==='submit')submit();
+  if(act==='shoot'){shoot();return}
   if(act==='pick'){S.pick=true;S.tab='map';render();$('#mapfig').classList.add('pick');$('#mapfig').scrollIntoView({behavior:'smooth',block:'center'});if(!S.draft.loc)locateMe()}
   if(act==='cancelPick'){S.pick=false;$('#mapfig').classList.remove('pick');render();$('#reportBox').scrollIntoView({behavior:'smooth',block:'start'})}
   if(act==='toggleAdd'){const f=$('#addDog');f.hidden=!f.hidden}
@@ -1450,26 +1485,35 @@ render();
       const app=A.initializeApp(cfg),auth=Au.getAuth(app);
       let db;try{db=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache({tabManager:Fs.persistentMultipleTabManager()})})}catch(e){console.warn(e);db=Fs.getFirestore(app)}
       await auth.authStateReady();
-      try{await Au.getRedirectResult(auth)}catch(e){
+      // 只有剛從 Google 登入頁跳回來時才需要讀登入結果（省一次網路等待）
+      let hadRedirect=false;try{hadRedirect=!!sessionStorage.getItem('lr_after')}catch{}
+      if(hadRedirect)try{await Au.getRedirectResult(auth)}catch(e){
         if(e&&e.code==='auth/credential-already-in-use'){const cred=Au.GoogleAuthProvider.credentialFromError(e);if(cred){ls.set('lr_code',null);await Au.signInWithCredential(auth,cred)}}
         else{console.error(e);S.redirErr=e}
       }
       const user=auth.currentUser||(await Au.signInAnonymously(auth)).user;
       AU=Au;AUTH=auth;
       S.uid=user.uid;F={...Fs,db};
-      if(window.AI_REVIEW&&window.AI_REVIEW.enabled){try{const Ai=await import(B+'firebase-ai.js');const ai=Ai.getAI(app,{backend:new Ai.GoogleAIBackend()});const names=[].concat(window.AI_REVIEW.models||window.AI_REVIEW.model||[]);AIM={names,i:0,get:k=>Ai.getGenerativeModel(ai,{model:names[k]})}}catch(e){console.error(e);AIM=null}}
+      // AI 模組在背景載入，不擋 App 開啟
+      if(window.AI_REVIEW&&window.AI_REVIEW.enabled)(async()=>{try{const Ai=await import(B+'firebase-ai.js');const ai=Ai.getAI(app,{backend:new Ai.GoogleAIBackend()});const names=[].concat(window.AI_REVIEW.models||window.AI_REVIEW.model||[]);AIM={names,i:0,get:k=>Ai.getGenerativeModel(ai,{model:names[k]})}}catch(e){console.error(e);AIM=null}})();
     }catch(e){console.error(e);F=null;S.fbErr=(e&&(e.code||e.message))||'unknown';toast('Firebase 連線失敗：'+S.fbErr,8000)}
   }
   S.mode=F?'live':'demo';
   if(!F&&/[?&]mockai/.test(location.search))AIM={names:['mock'],i:0,get:()=>({generateContent:async()=>{await new Promise(r=>setTimeout(r,400));return {response:{text:()=>window.__aiReply||'{}'}}}})};
-  await checkAdmin();
+  const adminP=checkAdmin().then(()=>{if(S.isAdmin)render()});
   subGlobal();
   // 網址加 #admin 直接進後台
-  if(location.hash==='#admin')setTimeout(()=>{if(S.isAdmin){S.admin=true;render();if(!S.A)loadAdmin()}else adminLogin()},900);
+  if(location.hash==='#admin')adminP.then(()=>{if(S.isAdmin){S.admin=true;render();if(!S.A)loadAdmin()}else adminLogin()});
   let after='';try{after=sessionStorage.getItem('lr_after')||'';sessionStorage.removeItem('lr_after')}catch{}
   if(after&&F){setTimeout(()=>{if(S.redirErr)authErrBox(S.redirErr,after);else if(AUTH.currentUser&&!AUTH.currentUser.isAnonymous)afterGoogle(after==='restore'?'bind':after)},300)}
   let saved=ls.get('lr_code');
   if(F){
+    // 這支手機記得隊伍：直接進去，隊伍是否還在改成背景確認（少等兩次網路）
+    if(saved){
+      S.nick=ls.get('lr_nick')||'隊員';enter(saved,true);
+      store.getGroup(saved).then(g=>{if(g===null&&S.code===saved){ls.set('lr_code',null);S.code=null;toast('這個隊伍已經不在了，請重新加入或建立隊伍');render()}}).catch(e=>console.warn(e));
+      return;
+    }
     try{const me=await F.getDoc(F.doc(F.db,'users',S.uid));if(me.exists()){const d=me.data();if(d.code)saved=d.code;if(d.nick&&!ls.get('lr_nick')){ls.set('lr_nick',d.nick);$('#nick').value=d.nick}}}catch(e){console.warn(e)}
     if(saved){
       let g,failed=false;try{g=await store.getGroup(saved)}catch(e){failed=true;console.warn(e)}
