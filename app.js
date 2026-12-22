@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=58;
+const APP_VER=59;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -545,21 +545,30 @@ function autoMe(){
   if(S.meTried||!navigator.geolocation)return;S.meTried=true;
   navigator.geolocation.getCurrentPosition(p=>{S.me={lat:p.coords.latitude,lng:p.coords.longitude,t:now()};renderTrailMap()},()=>{},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
 }
+// 要先回報過第一隻狗狗，才看得到所有人的回報（管理員不受限）
+function trailUnlocked(){
+  if(S.isAdmin&&S.mode==='live')return true;
+  if(ls.get('lr_unlocked'))return true;
+  const ok=S.sightings.some(s=>s.uid===S.uid&&s.valid)||(S.reports||[]).some(r=>r.uid===S.uid&&r.valid!==false);
+  if(ok)ls.set('lr_unlocked','1');return ok;
+}
 function renderTrailMap(){
   if(S.trange==='all')S.trange='d30';
   setTimeout(renderWalk,0);autoMe();
-  const pts=repPts().sort((a,b)=>b.when-a.when),tv=S.tview||'map';
+  const unlocked=trailUnlocked(),pts=unlocked?repPts().sort((a,b)=>b.when-a.when):[],tv=S.tview||'map';
+  let lk=$('#mapLock');if(!lk){lk=document.createElement('div');lk.id='mapLock';lk.className='maplock';lk.innerHTML='<div><div style="font-size:34px">🔒</div><b>回報你的第一隻狗狗<br>就能解鎖所有人的回報</b><div class="small" style="margin-top:6px">用上面的相機拍下你看到的狗狗，送出後地圖就會打開</div><button class="btn co sm" style="margin-top:10px" data-act="goCam">📸 去拍照</button></div>';$('#mapfig').append(lk)}
+  lk.hidden=unlocked;
   document.querySelectorAll('[data-tview]').forEach(b=>b.classList.toggle('on',b.dataset.tview===tv));
   $('#mapfig').hidden=tv!=='map';const lg=$('#v-map .legend');if(lg)lg.hidden=tv!=='map';
   $('#doglist').hidden=tv==='map';const lh=$('#trailListHd');if(lh)lh.hidden=true;
   if(tv==='map')drawTrail($('#map'),pts,true);
   const chips=Object.entries(TRANGE).filter(([k])=>k!=='all').map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('');
   const nb=nearestPt(pts),people=new Set(pts.map(p=>p.uid)).size;
-  const near=!pts.length?'':nb?`<div class="nearcard"><span class="nearic">📍</span><div><div class="small">離你最近的狗狗</div><b>約 ${fmtDist(nb.d)}</b> <span class="small">· ${esc(ago(nb.p.when))}目擊</span></div>${tv==='list'?`<button class="btn sm ghost" data-tview="map">看地圖</button>`:''}</div>`
+  const near=!unlocked?'':!pts.length?'':nb?`<div class="nearcard"><span class="nearic">📍</span><div><div class="small">離你最近的狗狗</div><b>約 ${fmtDist(nb.d)}</b> <span class="small">· ${esc(ago(nb.p.when))}目擊</span></div>${tv==='list'?`<button class="btn sm ghost" data-tview="map">看地圖</button>`:''}</div>`
     :`<div class="nearcard"><span class="nearic">📍</span><div style="flex:1"><div class="small">離你最近的狗狗</div><b>開啟定位就能算距離</b></div><button class="btn sm" data-act="locate">◎ 定位</button></div>`;
   const mine=S.sightings.filter(x=>x.uid===S.uid).sort((a,b)=>(b.shotAt||b.t)-(a.shotAt||a.t));
-  $('#detail').innerHTML=`${near}<div class="trange">${chips}</div><div class="small">${tv==='map'?`所有玩家共 ${pts.length} 筆目擊（${people} 人回報）。每個足跡是一次目擊，同一種顏色是同一隻狗（亮橘色是還沒辨識）；點足跡可看照片。`:`所有玩家共 ${pts.length} 筆回報，你上傳過 ${mine.length} 張；依拍攝時間排序，點照片看大圖。`}</div>`;
-  const allHTML=pts.length?pts.slice(0,30).map(p=>`<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="" data-photo="${esc(p.gcode||S.code)}|${esc(p.id)}">`:'<span class="tdot">🐕</span>'}<div style="flex:1"><b>${esc(fmtShot(p.when))}</b> <span class="small">（${esc(ago(p.when))}）</span><div class="small"><span class="cdot" style="background:${dogCol(p.dog)}"></span>${S.me?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.uid===S.uid?'你的回報':'其他玩家'}</div></div><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a></div>`).join(''):'<div class="card small">這段時間還沒有人回報。</div>';
+  $('#detail').innerHTML=`${near}<div class="trange">${chips}</div><div class="small">${tv==='map'?!unlocked?'🔒 還沒解鎖：回報你的第一隻狗狗，就能看到所有人的狗狗足跡。':`所有玩家共 ${pts.length} 筆目擊（${people} 人回報）。每個足跡是一次目擊，同一種顏色是同一隻狗（亮橘色是還沒辨識）；點足跡可看照片。`:(unlocked?`所有玩家共 ${pts.length} 筆回報，你上傳過 ${mine.length} 張；依拍攝時間排序，點照片看大圖。`:'🔒 回報第一隻狗狗後，就能看到所有人的回報。')}</div>`;
+  const allHTML=!unlocked?'<div class="card small">🔒 回報你的第一隻狗狗，就能看到所有人的回報。</div>':pts.length?pts.slice(0,30).map(p=>`<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="" data-photo="${esc(p.gcode||S.code)}|${esc(p.id)}">`:'<span class="tdot">🐕</span>'}<div style="flex:1"><b>${esc(fmtShot(p.when))}</b> <span class="small">（${esc(ago(p.when))}）</span><div class="small"><span class="cdot" style="background:${dogCol(p.dog)}"></span>${S.me?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.uid===S.uid?'你的回報':'其他玩家'}</div></div><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a></div>`).join(''):'<div class="card small">這段時間還沒有人回報。</div>';
   if(tv==='list')$('#doglist').innerHTML='<h2 class="lhd">所有人的回報</h2>'+allHTML+'<h2 class="lhd">我的回報</h2>'+(mine.length?mine.slice(0,60).map(p=>{const w=p.shotAt||p.t;return `<div class="card feed" style="margin:8px 0">${p.thumb?`<img src="${esc(p.thumb)}" alt="" data-photo="${esc(S.code)}|${esc(p.id)}">`:''}<div style="flex:1"><b>${esc(fmtShot(w))}</b> <span class="small">（${esc(ago(w))}）</span><div class="small">${S.me&&p.lat!=null?'距你 '+fmtDist(hav(S.me,p))+' · ':''}${p.valid?'已登記':'未通過'+(p.reason?'：'+esc(p.reason):'')}</div>${(i=>i?`<div class="small"><span class="tag" style="background:${INC_STATUS[i.status||'new'][1]};color:#fff">通報：${INC_STATUS[i.status||'new'][0]}</span>${i.forwardedTo?' ↪️ '+esc(i.forwardedTo):''}</div>`:`<button class="lnkbtn" data-act="incOpen" data-sid="${esc(p.id)}">🚨 通報這筆</button>`)(incFor(p.id))}</div>${p.lat!=null?`<a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">地圖</a>`:''}</div>`}).join(''):'<div class="card small">你還沒有回報過。看到狗狗就拍照回報吧！</div>');
 }
 function renderMap(){
@@ -947,6 +956,7 @@ async function submit(){
   btn.disabled=false;btn.textContent='送出回報';
   const shot=(d.preview||d.thumb)?`<img class="rimg" src="${esc(d.preview||d.thumb)}" alt="這次回報的照片">`:'';
   if(TRAIL)dog=null;
+  if(TRAIL&&valid&&!ls.get('lr_unlocked')){ls.set('lr_unlocked','1');setTimeout(()=>{toast('🎉 解鎖成功！現在看得到所有人的狗狗足跡了',6000);renderTrailMap()},800)}
   const repBtn=S.lastRep&&!dup?`<button class="btn sm incbtn" data-act="incOpen" data-sid="${esc(S.lastRep.sid)}">🚨 這隻狗需要通報嗎？（受傷、追人、咬人…）</button>`:'';
   $('#result').innerHTML=valid?`<div class="result y">${shot}<div class="reward">任務完成 +${xp} 經驗 · +${bones} 罐頭${walkX?' <span class="x2">散步 ×2</span>':''}</div><div>${mis&&!mis.__dup?'<b>任務「'+esc(mis.title)+'」完成！</b> ':''}${dog?'守護犬「'+esc(dog.name)+'」卡片升級！':''}${capped?'今日已達 10 次滿額獎勵，之後獎勵減半。':''}回報成功${dog?'，已更新「'+esc(dog.name)+'」的位置':newDog?'，已登記新狗狗':''}。${bonus?'<b>定位器斷線中，你的照片幫牠補上了位置！</b>':''}${ai&&ai.looks?'<br><span class="small" style="color:#444">AI：'+esc(ai.looks)+'</span>':''}${!ai?'<br><span class="small" style="color:#444">未經 AI 審核</span>':''}</div></div>${repBtn}`:`<div class="result n">${shot}<div class="reward">沒有通過</div><div>${esc(reason)}</div></div>${repBtn}`;
   if(walkX){S.walk.reports=(S.walk.reports||0)+1;addMat(S.walk,'bone');toast('散步回報獎勵：撿到 🦴 骨頭！',3000);saveWalk();renderWalk()}
@@ -1481,6 +1491,7 @@ document.addEventListener('click',async e=>{
   if(act==='join')joinGroup();
   if(act==='submit')submit();
   if(act==='shoot'){shoot();return}
+  if(act==='goCam'){$('#reportBox').scrollIntoView({behavior:'smooth',block:'start'});return}
   if(act==='incOpen'){openIncident(a.dataset.sid);return}
   if(act==='incClose'){const b=$('#incSheet');if(b)b.remove();return}
   if(act==='incSend'){sendIncident(a);return}
