@@ -1,6 +1,6 @@
 // 浪浪雷達 service worker：讓 App 打開更快、也能離線開啟。
 // 每次更新程式後，把 VERSION 加 1，使用者就會拿到新版。
-const VERSION = 'v62';
+const VERSION = 'v63';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 // 這些外部檔案的網址都帶版本號，內容不會變，存一次就一直用快取（不用每次重抓）
 const IMMUTABLE = [/^https:\/\/unpkg\.com\/leaflet@/, /^https:\/\/www\.gstatic\.com\/firebasejs\//, /^https:\/\/fonts\.gstatic\.com\//];

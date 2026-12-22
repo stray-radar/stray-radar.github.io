@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=62;
+const APP_VER=63;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -1220,7 +1220,7 @@ function trkFlush(){
 // 一次使用的類型：有回報／只看看／打開就走
 function sessKind(x){const a=x.acts||{},sc=x.secs||{};
   if(a.submit||a.shot||a.upload||a.incident||a.walk)return 'use';
-  if((x.dur||0)>=15&&((sc.map||0)+(sc.list||0)+(sc.base||0)>=10||a.photo||a.list))return 'look';
+  if(a.join||(x.dur||0)>=15&&((sc.map||0)+(sc.list||0)+(sc.base||0)>=10||a.photo||a.list))return 'look';
   return 'bounce';}
 const KIND={use:['有使用（拍照回報）','#ff5a36'],look:['只看看（瀏覽地圖）','#1f6bff'],bounce:['打開就走（不到 15 秒）','#9aa1a8']};
 const fmtSec=sec=>{sec=Math.round(sec||0);if(sec<60)return sec+' 秒';const m=Math.round(sec/60);return m<60?m+' 分':Math.floor(m/60)+' 時 '+(m%60)+' 分'};
@@ -1239,13 +1239,31 @@ async function loadSessions(){
   catch(e){console.warn('sessions',e);S.sess=[]}
   if(S.aTab==='usage')renderUsage();
 }
+// 開始記錄使用紀錄以前（12/12 起）的推估：用回報時間和加入隊伍時間反推「哪天有打開、有沒有回報」
+// 只推得出「有使用」那幾次；當時只看看或停留多久沒有留下資料
+const EST_FROM=new Date(2026,11,12).getTime();
+function estSessions(){
+  if(!S.A)return [];
+  const real=(S.sess||[]).filter(x=>!x.est),until=real.length?Math.min(...real.map(x=>x.start)):now();
+  const out=[],byU={};
+  for(const g of S.A.groups){
+    for(const s of g.sightings){const t=s.t||0;if(t<EST_FROM||t>=until)continue;(byU[s.uid]=byU[s.uid]||[]).push(t)}
+    for(const m of g.members){const t=m.joinedAt||0;if(t>=EST_FROM&&t<until)out.push({uid:m.id,start:t,last:t,dur:0,secs:{},acts:{join:1},est:true})}
+  }
+  for(const [uid,ts] of Object.entries(byU)){ts.sort((a,b)=>a-b);let cur=null;
+    for(const t of ts){if(cur&&t-cur.last<=30*60*1000){cur.last=t;cur.acts.submit++}else{cur={uid,start:t,last:t,dur:0,secs:{},acts:{submit:1},est:true};out.push(cur)}}}
+  // 加入隊伍那次如果同時有回報，就不重複算
+  return out.filter((x,i)=>!(x.acts.join&&out.some((y,j)=>j!==i&&y.uid===x.uid&&y.acts.submit&&Math.abs(y.start-x.start)<30*60*1000)));
+}
 function usageAnalytics(){
   if(!S.sess){if(!S.sessLoading){S.sessLoading=true;setTimeout(()=>loadSessions().finally(()=>S.sessLoading=false),0)}return '<div class="card small">讀取使用紀錄中…</div>'}
-  const days=S.uDays||14,day0=new Date();day0.setHours(0,0,0,0);
-  const D0=day0.getTime()-(days-1)*24*H,ss=S.sess.filter(x=>!x.admin&&x.start>=D0);
+  const day0=new Date();day0.setHours(0,0,0,0);
+  const days=S.uDays==='est'?Math.max(1,Math.round((day0.getTime()-EST_FROM)/(24*H))+1):(S.uDays||14);
+  const ALL=S.sess.filter(x=>!x.admin).concat(estSessions());
+  const D0=day0.getTime()-(days-1)*24*H,ss=ALL.filter(x=>x.start>=D0),realSS=ss.filter(x=>!x.est);
   const dayIdx=t=>Math.floor((t-D0)/(24*H));
   const labels=[...Array(days)].map((_,i)=>{const d=new Date(D0+i*24*H);return (d.getMonth()+1)+'/'+d.getDate()});
-  const sel=S.uSel&&S.sess.some(x=>x.uid===S.uSel)?S.uSel:null;
+  const sel=S.uSel&&ALL.some(x=>x.uid===S.uSel)?S.uSel:null;
   let chart;
   if(sel){
     const mine=ss.filter(x=>x.uid===sel),mapM=Array(days).fill(0),repM=Array(days).fill(0),opens=Array(days).fill(0);
@@ -1256,18 +1274,18 @@ function usageAnalytics(){
     for(let i=0;i<days;i++){const byU={};for(const x of ss){if(dayIdx(x.start)!==i)continue;const k=sessKind(x),o=byU[x.uid];if(!o||k==='use'||(k==='look'&&o==='bounce'))byU[x.uid]=k}for(const k of Object.values(byU))per[k][i]++}
     chart=`<b>每天有多少人打開（依當天最積極的一次分類）</b>`+lineChart(labels,Object.entries(KIND).map(([k,[n,c]])=>({name:n,color:c,values:per[k]})),' 人');
   }
-  const U={};for(const x of S.sess.filter(x=>!x.admin)){const u=U[x.uid]||(U[x.uid]={uid:x.uid,opens:0,useN:0,lookN:0,bounceN:0,lastOpen:0,lastUse:0,dur:0,lastDur:0,map:0,rep:0,sub:0});
+  const U={};for(const x of ALL.filter(x=>x.start>=Math.min(D0,now()-30*24*H))){const u=U[x.uid]||(U[x.uid]={uid:x.uid,opens:0,useN:0,lookN:0,bounceN:0,lastOpen:0,lastUse:0,dur:0,lastDur:0,map:0,rep:0,sub:0});
     const k=sessKind(x);u.opens++;u[k+'N']++;if(x.start>u.lastOpen){u.lastOpen=x.start;u.lastDur=x.dur||0}if(k==='use')u.lastUse=Math.max(u.lastUse,x.last||x.start);
     u.dur+=x.dur||0;u.map+=((x.secs||{}).map||0)+((x.secs||{}).list||0);u.rep+=(x.secs||{}).report||0;u.sub+=(x.acts||{}).submit||0}
   const UL=Object.values(U).sort((a,b)=>b.lastOpen-a.lastOpen);
   const tot=ss.length,cnt=k=>ss.filter(x=>sessKind(x)===k).length,pc=k=>tot?Math.round(cnt(k)/tot*100):0;
   const type=u=>u.useN?'use':u.lookN?'look':'bounce';
-  return `<div class="card"><div class="row"><h3 style="font-size:20px;margin:0">使用分析</h3><div class="trange" style="margin:0">${[7,14,30].map(d=>`<button class="mbtn ${days===d?'on':''}" data-udays="${d}">${d} 天</button>`).join('')}<button class="mbtn" data-act="uReload">重新整理</button></div></div>
+  return `<div class="card"><div class="row"><h3 style="font-size:20px;margin:0">使用分析</h3><div class="trange" style="margin:0">${[7,14,30].map(d=>`<button class="mbtn ${S.uDays===d||(!S.uDays&&d===14)?'on':''}" data-udays="${d}">${d} 天</button>`).join('')}<button class="mbtn ${S.uDays==='est'?'on':''}" data-udays="est">12/12 起</button><button class="mbtn" data-act="uReload">重新整理</button></div></div>
   <div class="kpis" style="margin-top:8px"><div class="stat"><b>${tot}</b><span class="small">${days} 天打開次數</span></div><div class="stat"><b>${new Set(ss.map(x=>x.uid)).size}</b><span class="small">打開過的人</span></div>
   <div class="stat"><b style="color:${KIND.use[1]}">${pc('use')}%</b><span class="small">有使用</span></div><div class="stat"><b style="color:${KIND.look[1]}">${pc('look')}%</b><span class="small">只看看</span></div><div class="stat"><b style="color:${KIND.bounce[1]}">${pc('bounce')}%</b><span class="small">打開就走</span></div>
-  <div class="stat"><b>${fmtSec(tot?ss.reduce((a,x)=>a+(x.dur||0),0)/tot:0)}</b><span class="small">平均每次停留</span></div></div>
+  <div class="stat"><b>${realSS.length?fmtSec(realSS.reduce((a,x)=>a+(x.dur||0),0)/realSS.length):'—'}</b><span class="small">平均每次停留</span></div></div>
   <div style="margin-top:10px">${chart}</div>
-  <div class="small">「有使用」＝有拍照、上傳、送出回報、通報或散步；「只看看」＝停留 15 秒以上並瀏覽地圖或列表；「打開就走」＝其餘。點下面的使用者可以看他個人的折線圖。</div></div>
+  <div class="small">「有使用」＝有拍照、上傳、送出回報、通報或散步；「只看看」＝停留 15 秒以上並瀏覽地圖或列表；「打開就走」＝其餘。點下面的使用者可以看他個人的折線圖。${ss.some(x=>x.est)?'<br>⚠️ 12/22 下午以前的資料是用「回報時間」和「加入隊伍時間」推估的：只知道那天有打開並回報，當時只看看、停留多久沒有紀錄，所以那段期間「只看看」和停留時間會偏低。':''}</div></div>
   <h2>每位使用者（近 30 天）</h2><div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>使用者</th><th>類型</th><th>上次點開</th><th>上次使用</th><th class="n">上次停留</th><th class="n">總停留</th><th>看地圖 vs 回報</th><th class="n">回報數</th></tr></thead><tbody>
   ${UL.map(u=>{const t=type(u),all=(u.map+u.rep)||1;return `<tr data-usel="${esc(u.uid)}" class="${sel===u.uid?'sel':''}" style="cursor:pointer"><td data-l="使用者"><b>${esc(name(u.uid))}</b></td><td data-l="類型"><span class="tag" style="background:${KIND[t][1]};color:#fff">${KIND[t][0].replace(/（.*/,'')}</span><span class="small"> 打開 ${u.opens} 次</span></td>
    <td data-l="上次點開">${esc(fmtShot(u.lastOpen))}</td><td data-l="上次使用">${u.lastUse?esc(fmtShot(u.lastUse)):'<span class="small">還沒有</span>'}</td><td class="n" data-l="上次停留">${fmtSec(u.lastDur)}</td><td class="n" data-l="總停留">${fmtSec(u.dur)}</td>
@@ -1610,7 +1628,7 @@ document.addEventListener('click',async e=>{
     if(a==='classifyQuick'){const [c,sid]=ca.dataset.key.split('|');ca.disabled=true;classifyOne(c,sid,ca.dataset.dog,'').then(ok=>{if(ok){toast('已歸類');renderClassify()}});return}
   }
   const inf=e.target.closest('[data-incf]');if(inf){S.incFilt=inf.dataset.incf;renderIncidents();return}
-  const ud=e.target.closest('[data-udays]');if(ud){S.uDays=+ud.dataset.udays;renderUsage();return}
+  const ud=e.target.closest('[data-udays]');if(ud){S.uDays=ud.dataset.udays==='est'?'est':+ud.dataset.udays;renderUsage();return}
   const us=e.target.closest('[data-usel]');if(us&&S.admin){S.uSel=us.dataset.usel||null;renderUsage();$('#a-usage').scrollIntoView({behavior:'smooth',block:'start'});return}
   const rf=e.target.closest('[data-rfilt]');if(rf){S.rFilt=rf.dataset.rfilt;renderReports();return}
   const ph=e.target.closest('[data-photo]');if(ph){const [c,id]=ph.dataset.photo.split('|');openPhoto(c,id,ph.getAttribute('src'));return}
