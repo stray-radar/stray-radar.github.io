@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=61;
+const APP_VER=62;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -22,7 +22,7 @@ const ok=s=>s.valid&&!(s.flags||[]).some(f=>f!==s.uid);
 const mem={};let memCb=null;
 const memEmit=c=>{if(memCb&&S.code===c)memCb()};
 const G=c=>F.doc(F.db,'groups',c);
-mem.$g={missions:{},signups:{},bonuses:{},reports:{},catalog:{},incidents:{}};let gCb=null,AU=null,AUTH=null;
+mem.$g={missions:{},signups:{},bonuses:{},reports:{},catalog:{},incidents:{},sessions:{}};let gCb=null,AU=null,AUTH=null;
 const deepMerge=(a,b)=>{const o={...a};for(const k in b)o[k]=(o[k]&&typeof o[k]==='object'&&b[k]&&typeof b[k]==='object')?deepMerge(o[k],b[k]):b[k];return o};
 const gstore={
   async put(col,id,data){if(F)return F.setDoc(F.doc(F.db,col,id),data);mem.$g[col][id]=data;gCb&&gCb()},
@@ -145,7 +145,7 @@ async function enter(code,isMember){
   if(!isMember&&!await write(()=>store.put(code,'members',S.uid,{joinedAt:now(),name:S.nick||'隊員'})))return;
   S.code=code;ls.set('lr_code',code);S.tab='map';S.view=null;
   saveMe(code);
-  subscribe(code);subBonuses(code);render();loadMyInc();
+  subscribe(code);subBonuses(code);render();loadMyInc();setTimeout(trkStart,500);
   try{const w=JSON.parse(ls.get('lr_walk')||'null');if(w&&w.code===code&&!S.walk&&now()-w.start<6*H){S.walk=w;startWalk(true)}}catch(e){}
 }
 
@@ -207,6 +207,7 @@ function saveWalk(){ls.set('lr_walk',S.walk?JSON.stringify(S.walk):null)}
 async function keepAwake(){try{if('wakeLock' in navigator&&document.visibilityState==='visible')wakeLock=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(S.walk&&document.visibilityState==='visible'){keepAwake();renderWalk()}});
 function startWalk(resume){
+  if(!resume)trkAct('walk');
   if(!navigator.geolocation){toast('這台裝置無法定位，不能散步');return}
   if(!resume)S.walk={id:newId(),start:now(),pts:[],dist:0,reports:0,code:S.code};
   saveWalk();keepAwake();
@@ -687,6 +688,7 @@ function fullPhoto(img,f,buf){
   return {data:shrink(img,1024,.8),orig:false};
 }
 async function openPhoto(code,id,fallback){
+  trkAct('photo');
   if(document.querySelector('.pview'))return;
   const b=document.createElement('div');b.className='sheet pview';
   b.innerHTML=`<div class="pvbox"><img src="${esc(fallback||'')}" alt=""><div class="small pvnote">載入原圖中…</div></div>`;
@@ -768,7 +770,7 @@ const onFile=async e=>{
   }catch(err){toast(isIOS?'讀不了這張照片，請再選一次':'讀不了這張照片（HEIC 格式在 Android 上無法顯示），請改選 JPG 照片',5000)}
   e.target.value='';
 };
-$('#file2').addEventListener('change',e=>{const u=$('#upMore');if(u)u.open=false;onFile(e)});
+$('#file2').addEventListener('change',e=>{trkAct('upload');const u=$('#upMore');if(u)u.open=false;onFile(e)});
 /* ---------- 打開就是相機：App 內即時取景，按快門就拍 ---------- */
 let CAM=null,camBusy=false;
 function camWanted(){return !!S.code&&!S.admin&&(S.view||'map')==='map'&&S.tab==='map'&&!S.draft&&!S.pick&&!document.hidden}
@@ -791,6 +793,7 @@ async function syncCam(){
 function camFail(msg){stopCam();const h=$('#camHint');h.textContent=msg;h.hidden=false;$('#liveCam').hidden=true;$('#camFallback').hidden=false;S.camFailed=msg}
 function stopCam(){if(CAM){CAM.getTracks().forEach(t=>t.stop());CAM=null}const v=$('#camVideo');if(v)v.srcObject=null}
 async function shoot(){
+  trkAct('shot');
   const v=$('#camVideo');if(!CAM||!v.videoWidth){toast('相機還沒準備好');return}
   const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
   $('#liveCam').classList.add('flash');setTimeout(()=>$('#liveCam').classList.remove('flash'),300);
@@ -950,6 +953,7 @@ async function submit(){
     if(d.full&&!await write(()=>store.put(S.code,'photos',sid,{data:d.full.data,orig:d.full.orig,uid:S.uid,t:now()}))){btn.disabled=false;btn.textContent='送出回報';return}
     const ok=await write(()=>store.put(S.code,'sightings',sid,{t:now(),shotAt:d.time,timeSrc:d.timeSrc||null,lat:d.loc.lat,lng:d.loc.lng,manual:!!d.loc.manual,locSrc:d.loc.manual?'manual':(d.loc.src||'exif'),dogId:dogId||null,uid:S.uid,thumb:d.thumb,hash:d.hash,ph:d.ph||null,hasFull:!!d.full,valid,reason,xp,bones,walkId:walkX?S.walk.id:null,missionId:mis&&!mis.__dup?mis.id:null,verified:!!ai,looks:ai&&ai.looks?String(ai.looks).slice(0,40):'',aiSuggest:ai&&ai.isDog?{matchId:ai.matchId||null,conf:+ai.matchConfidence||0,top:ai.top||null,model:ai.model||null,features:String(ai.features||'').slice(0,60),name:String(ai.suggestName||'').slice(0,12)}:null,classifiedBy:dogId&&TRAIL&&ai?'ai':null}));
     if(!ok){btn.disabled=false;btn.textContent='送出回報';return}
+    trkAct('submit');if(valid)trkAct('valid');
     S.lastRep={sid,code:S.code,thumb:d.thumb,lat:d.loc.lat,lng:d.loc.lng,when:d.time||now()};
     if(TRAIL)write(()=>gstore.put('reports',sid,{lat:d.loc.lat,lng:d.loc.lng,when:d.time||now(),t:now(),uid:S.uid,code:S.code,valid,thumb:d.thumb,ph:d.ph||null,dog:dogId||null,locSrc:d.loc.manual?'manual':(d.loc.src||'exif')}));
   }
@@ -1129,14 +1133,14 @@ function renderUsage(){
   const U2=Object.values(users),allS=G.flatMap(g=>g.sightings),s7=allS.filter(s=>s.t>wk);
   const act7=new Set(s7.map(s=>s.uid)).size,vr=allS.length?Math.round(allS.filter(s=>s.valid).length/allS.length*100):0;
   const teams=G.map(g=>{const s7g=g.sightings.filter(s=>s.t>wk);return {g,mem:g.members.length,r7:s7g.length,rt:g.sightings.length,a7:new Set(s7g.map(s=>s.uid)).size,last:Math.max(g.info.createdAt||0,...g.sightings.map(s=>s.t)),cl:Math.max(0,...g.clears.map(c=>+c.stage||0)),xp:g.sightings.filter(s=>s.valid).reduce((a,s)=>a+(+s.xp||0),0)}}).sort((a,b)=>b.r7-a.r7||b.rt-a.rt);
-  $('#a-usage').innerHTML=`<div class="kpis">
+  $('#a-usage').innerHTML=usageAnalytics()+`<h2>隊伍與回報</h2><div class="kpis">
     <div class="stat"><b>${G.length}</b><span class="small">隊伍</span></div><div class="stat"><b>${U2.length}</b><span class="small">使用者</span></div>
     <div class="stat"><b>${act7}</b><span class="small">7 日活躍</span></div><div class="stat"><b>${s7.length}</b><span class="small">7 日回報</span></div>
     <div class="stat"><b>${vr}%</b><span class="small">回報有效率</span></div><div class="stat"><b>${G.reduce((a,g)=>a+g.dogs.length,0)}</b><span class="small">登記動物</span></div></div>
-  <h2>隊伍</h2><div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>隊伍</th><th>代碼</th><th class="n">隊員</th><th class="n">7日活躍</th><th class="n">7日回報</th><th class="n">總回報</th><th class="n">基地等級</th><th>最後活動</th><th></th></tr></thead><tbody>
-  ${teams.map(t=>`<tr><td data-l="隊伍"><b>${esc(t.g.info.teamName||'（未命名）')}</b></td><td data-l="代碼">${esc(t.g.code)}</td><td class="n" data-l="隊員">${t.mem}</td><td class="n" data-l="7日活躍">${t.a7}</td><td class="n" data-l="7日回報">${t.r7}</td><td class="n" data-l="總回報">${t.rt}</td><td class="n" data-l="基地等級">${Math.floor(t.xp/100)+1}</td><td data-l="最後活動">${esc(ago(t.last))}</td><td data-l=""><button class="btn sm ghost bad" data-act="delTeam" data-code="${esc(t.g.code)}">刪除隊伍</button></td></tr>`).join('')||'<tr><td colspan="9" class="small">還沒有隊伍</td></tr>'}</tbody></table></div>
-  <h2>使用者</h2><div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>使用者</th><th>隊伍</th><th class="n">總回報</th><th class="n">7日回報</th><th class="n">有效率</th><th class="n">活動報名/出席</th><th>最後活動</th><th></th></tr></thead><tbody>
-  ${U2.sort((a,b)=>(b.last||0)-(a.last||0)).map(u=>`<tr><td data-l="使用者"><b>${esc(name(u.id))}</b></td><td data-l="隊伍">${esc(u.team)}</td><td class="n" data-l="總回報">${u.rep}</td><td class="n" data-l="7日回報">${u.rep7}</td><td class="n" data-l="有效率">${u.rep?Math.round(u.val/u.rep*100)+'%':'—'}</td><td class="n" data-l="報名/出席">${u.sign||0}/${u.att||0}</td><td data-l="最後活動">${esc(ago(u.last))}</td><td data-l="">${u.id===S.uid?'<span class="small">（你）</span>':`<button class="btn sm ghost bad" data-act="delUser" data-uid="${esc(u.id)}" data-code="${esc(u.code||'')}">刪除使用者</button>`}</td></tr>`).join('')||'<tr><td colspan="8" class="small">還沒有使用者</td></tr>'}</tbody></table></div>
+  <h2>隊伍</h2><div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>隊伍</th><th>代碼</th><th class="n">隊員</th><th class="n">7日活躍</th><th class="n">7日回報</th><th class="n">總回報</th><th class="n">基地等級</th><th>最後回報</th><th></th></tr></thead><tbody>
+  ${teams.map(t=>`<tr><td data-l="隊伍"><b>${esc(t.g.info.teamName||'（未命名）')}</b></td><td data-l="代碼">${esc(t.g.code)}</td><td class="n" data-l="隊員">${t.mem}</td><td class="n" data-l="7日活躍">${t.a7}</td><td class="n" data-l="7日回報">${t.r7}</td><td class="n" data-l="總回報">${t.rt}</td><td class="n" data-l="基地等級">${Math.floor(t.xp/100)+1}</td><td data-l="最後回報">${esc(ago(t.last))}</td><td data-l=""><button class="btn sm ghost bad" data-act="delTeam" data-code="${esc(t.g.code)}">刪除隊伍</button></td></tr>`).join('')||'<tr><td colspan="9" class="small">還沒有隊伍</td></tr>'}</tbody></table></div>
+  <h2>使用者</h2><div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>使用者</th><th>隊伍</th><th class="n">總回報</th><th class="n">7日回報</th><th class="n">有效率</th><th class="n">活動報名/出席</th><th>最後回報</th><th></th></tr></thead><tbody>
+  ${U2.sort((a,b)=>(b.last||0)-(a.last||0)).map(u=>`<tr><td data-l="使用者"><b>${esc(name(u.id))}</b></td><td data-l="隊伍">${esc(u.team)}</td><td class="n" data-l="總回報">${u.rep}</td><td class="n" data-l="7日回報">${u.rep7}</td><td class="n" data-l="有效率">${u.rep?Math.round(u.val/u.rep*100)+'%':'—'}</td><td class="n" data-l="報名/出席">${u.sign||0}/${u.att||0}</td><td data-l="最後回報">${esc(ago(u.last))}</td><td data-l="">${u.id===S.uid?'<span class="small">（你）</span>':`<button class="btn sm ghost bad" data-act="delUser" data-uid="${esc(u.id)}" data-code="${esc(u.code||'')}">刪除使用者</button>`}</td></tr>`).join('')||'<tr><td colspan="8" class="small">還沒有使用者</td></tr>'}</tbody></table></div>
   <p class="small">回報數以每隊最近 300 筆計算。刪除隊伍會一併刪除該隊的狗狗、回報照片與遊戲進度；刪除使用者會把他移出隊伍並清除報名紀錄（他過去的回報照片會保留，狗狗位置不受影響）。</p>`;
 }
 async function delDocs(refs){
@@ -1181,6 +1185,94 @@ async function confirmDel(btn,label,fn){
   const timer=setTimeout(()=>toast('刪除花比較久，請確認網路連線…',20000),15000);
   try{await fn(m=>{btn.textContent=m});clearTimeout(timer);toast('✅ 已刪除'+label);loadAdmin()}
   catch(e){clearTimeout(timer);console.error(e);btn.disabled=false;btn.textContent='刪除失敗，再試一次';toast('刪除失敗：'+((e&&(e.code||e.message))||'未知錯誤'),10000)}
+}
+/* ---------- 使用紀錄：打開多久、在看地圖還是在回報（不記位置） ---------- */
+const TRK={id:null,start:0,last:0,secs:{},acts:{},dirty:false,hiddenAt:0,timer:null};
+function trkBucket(){
+  if(document.hidden||!S.code)return null;
+  if(S.admin)return 'admin';
+  if(S.view==='base')return 'base';if(S.view==='sos')return 'sos';
+  if(S.draft)return 'report';
+  if(TRAIL&&S.tview==='list')return 'list';
+  const vis=el=>{if(!el||el.hidden)return 0;const r=el.getBoundingClientRect(),h=innerHeight;return Math.max(0,Math.min(r.bottom,h)-Math.max(r.top,0))/Math.max(1,Math.min(r.height,h))};
+  const cam=vis($('#liveCam')),map=vis($('#mapfig'));
+  return map>=.4&&map>=cam?'map':cam>=.3?'report':'other';
+}
+function trkNew(){TRK.id=newId();TRK.start=now();TRK.last=TRK.start;TRK.secs={};TRK.acts={};TRK.dirty=true;trkFlush()}
+function trkStart(){
+  if(TRK.timer||!S.uid)return;
+  trkNew();
+  TRK.timer=setInterval(()=>{const b=trkBucket();if(!b)return;TRK.secs[b]=(TRK.secs[b]||0)+5;TRK.last=now();TRK.dirty=true},5000);
+  setInterval(()=>{if(!document.hidden)trkFlush()},60000);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){TRK.hiddenAt=now();trkFlush()}
+    else if(TRK.hiddenAt&&now()-TRK.hiddenAt>30*60*1000)trkNew(); // 離開超過 30 分鐘再回來，算新的一次
+  });
+  addEventListener('pagehide',()=>trkFlush());
+}
+function trkAct(k){if(!TRK.id)return;TRK.acts[k]=(TRK.acts[k]||0)+1;TRK.last=now();TRK.dirty=true;if(k==='submit'||k==='incident')trkFlush()}
+function trkFlush(){
+  if(!TRK.id||!TRK.dirty||!S.uid)return;TRK.dirty=false;
+  const dur=Object.values(TRK.secs).reduce((a,b)=>a+b,0);
+  let plat='web';try{plat=IN_APP?'app':(matchMedia('(display-mode: standalone)').matches?'pwa':'web')}catch{}
+  Promise.resolve(gstore.put('sessions',TRK.id,{uid:S.uid,code:S.code||null,nick:S.nick||'',start:TRK.start,last:TRK.last,dur,secs:TRK.secs,acts:TRK.acts,plat,admin:!!S.isAdmin,trail:TRAIL,v:APP_VER})).catch(e=>console.warn('session',e));
+}
+// 一次使用的類型：有回報／只看看／打開就走
+function sessKind(x){const a=x.acts||{},sc=x.secs||{};
+  if(a.submit||a.shot||a.upload||a.incident||a.walk)return 'use';
+  if((x.dur||0)>=15&&((sc.map||0)+(sc.list||0)+(sc.base||0)>=10||a.photo||a.list))return 'look';
+  return 'bounce';}
+const KIND={use:['有使用（拍照回報）','#ff5a36'],look:['只看看（瀏覽地圖）','#1f6bff'],bounce:['打開就走（不到 15 秒）','#9aa1a8']};
+const fmtSec=sec=>{sec=Math.round(sec||0);if(sec<60)return sec+' 秒';const m=Math.round(sec/60);return m<60?m+' 分':Math.floor(m/60)+' 時 '+(m%60)+' 分'};
+// 折線圖（SVG，不用額外套件）
+function lineChart(labels,series,unit){
+  const W=640,H=220,P={l:34,r:10,t:12,b:28},n=labels.length,max=Math.max(1,...series.flatMap(s=>s.values));
+  const nice=max<=4?4:max<=8?8:Math.ceil(max/4)*4,x=i=>P.l+(n<=1?0:i*(W-P.l-P.r)/(n-1)),y=v=>H-P.b-(v/nice)*(H-P.t-P.b);
+  const grid=[0,.25,.5,.75,1].map(f=>`<line x1="${P.l}" x2="${W-P.r}" y1="${y(nice*f)}" y2="${y(nice*f)}" stroke="#e6e9e6"/><text x="${P.l-6}" y="${y(nice*f)+4}" text-anchor="end" font-size="11" fill="#6b7770">${Math.round(nice*f*10)/10}</text>`).join('');
+  const step=Math.ceil(n/7),xl=labels.map((l,i)=>i%step===0||i===n-1?`<text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="11" fill="#6b7770">${esc(l)}</text>`:'').join('');
+  const lines=series.map(s=>`<polyline fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" points="${s.values.map((v,i)=>x(i)+','+y(v)).join(' ')}"/>`+s.values.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="${v?3.2:2}" fill="${s.color}"><title>${esc(labels[i])} ${esc(s.name)}：${v}${unit||''}</title></circle>`).join('')).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="lchart" role="img">${grid}${xl}${lines}</svg><div class="lleg">${series.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>`;
+}
+async function loadSessions(){
+  const since=now()-31*24*H;
+  try{S.sess=F?(await F.getDocs(F.query(F.collection(F.db,'sessions'),F.where('start','>=',since),F.orderBy('start','desc'),F.limit(5000)))).docs.map(d=>({...d.data(),id:d.id})):Object.entries(mem.$g.sessions||{}).map(([id,v])=>({...v,id}))}
+  catch(e){console.warn('sessions',e);S.sess=[]}
+  if(S.aTab==='usage')renderUsage();
+}
+function usageAnalytics(){
+  if(!S.sess){if(!S.sessLoading){S.sessLoading=true;setTimeout(()=>loadSessions().finally(()=>S.sessLoading=false),0)}return '<div class="card small">讀取使用紀錄中…</div>'}
+  const days=S.uDays||14,day0=new Date();day0.setHours(0,0,0,0);
+  const D0=day0.getTime()-(days-1)*24*H,ss=S.sess.filter(x=>!x.admin&&x.start>=D0);
+  const dayIdx=t=>Math.floor((t-D0)/(24*H));
+  const labels=[...Array(days)].map((_,i)=>{const d=new Date(D0+i*24*H);return (d.getMonth()+1)+'/'+d.getDate()});
+  const sel=S.uSel&&S.sess.some(x=>x.uid===S.uSel)?S.uSel:null;
+  let chart;
+  if(sel){
+    const mine=ss.filter(x=>x.uid===sel),mapM=Array(days).fill(0),repM=Array(days).fill(0),opens=Array(days).fill(0);
+    for(const x of mine){const i=dayIdx(x.start);if(i<0||i>=days)continue;opens[i]++;mapM[i]+=((x.secs||{}).map||0)+((x.secs||{}).list||0);repM[i]+=(x.secs||{}).report||0}
+    chart=`<div class="row"><b>${esc(name(sel))} 每天的使用情形</b><button class="btn sm ghost" data-usel="">看全部人</button></div>`+lineChart(labels,[{name:'看地圖／列表（分鐘）',color:'#1f6bff',values:mapM.map(v=>Math.round(v/6)/10)},{name:'拍照回報（分鐘）',color:'#ff5a36',values:repM.map(v=>Math.round(v/6)/10)},{name:'打開次數',color:'#9aa1a8',values:opens}],'');
+  }else{
+    const per={use:Array(days).fill(0),look:Array(days).fill(0),bounce:Array(days).fill(0)};
+    for(let i=0;i<days;i++){const byU={};for(const x of ss){if(dayIdx(x.start)!==i)continue;const k=sessKind(x),o=byU[x.uid];if(!o||k==='use'||(k==='look'&&o==='bounce'))byU[x.uid]=k}for(const k of Object.values(byU))per[k][i]++}
+    chart=`<b>每天有多少人打開（依當天最積極的一次分類）</b>`+lineChart(labels,Object.entries(KIND).map(([k,[n,c]])=>({name:n,color:c,values:per[k]})),' 人');
+  }
+  const U={};for(const x of S.sess.filter(x=>!x.admin)){const u=U[x.uid]||(U[x.uid]={uid:x.uid,opens:0,useN:0,lookN:0,bounceN:0,lastOpen:0,lastUse:0,dur:0,lastDur:0,map:0,rep:0,sub:0});
+    const k=sessKind(x);u.opens++;u[k+'N']++;if(x.start>u.lastOpen){u.lastOpen=x.start;u.lastDur=x.dur||0}if(k==='use')u.lastUse=Math.max(u.lastUse,x.last||x.start);
+    u.dur+=x.dur||0;u.map+=((x.secs||{}).map||0)+((x.secs||{}).list||0);u.rep+=(x.secs||{}).report||0;u.sub+=(x.acts||{}).submit||0}
+  const UL=Object.values(U).sort((a,b)=>b.lastOpen-a.lastOpen);
+  const tot=ss.length,cnt=k=>ss.filter(x=>sessKind(x)===k).length,pc=k=>tot?Math.round(cnt(k)/tot*100):0;
+  const type=u=>u.useN?'use':u.lookN?'look':'bounce';
+  return `<div class="card"><div class="row"><h3 style="font-size:20px;margin:0">使用分析</h3><div class="trange" style="margin:0">${[7,14,30].map(d=>`<button class="mbtn ${days===d?'on':''}" data-udays="${d}">${d} 天</button>`).join('')}<button class="mbtn" data-act="uReload">重新整理</button></div></div>
+  <div class="kpis" style="margin-top:8px"><div class="stat"><b>${tot}</b><span class="small">${days} 天打開次數</span></div><div class="stat"><b>${new Set(ss.map(x=>x.uid)).size}</b><span class="small">打開過的人</span></div>
+  <div class="stat"><b style="color:${KIND.use[1]}">${pc('use')}%</b><span class="small">有使用</span></div><div class="stat"><b style="color:${KIND.look[1]}">${pc('look')}%</b><span class="small">只看看</span></div><div class="stat"><b style="color:${KIND.bounce[1]}">${pc('bounce')}%</b><span class="small">打開就走</span></div>
+  <div class="stat"><b>${fmtSec(tot?ss.reduce((a,x)=>a+(x.dur||0),0)/tot:0)}</b><span class="small">平均每次停留</span></div></div>
+  <div style="margin-top:10px">${chart}</div>
+  <div class="small">「有使用」＝有拍照、上傳、送出回報、通報或散步；「只看看」＝停留 15 秒以上並瀏覽地圖或列表；「打開就走」＝其餘。點下面的使用者可以看他個人的折線圖。</div></div>
+  <h2>每位使用者（近 30 天）</h2><div class="card" style="padding:6px 10px"><table class="stack"><thead><tr><th>使用者</th><th>類型</th><th>上次點開</th><th>上次使用</th><th class="n">上次停留</th><th class="n">總停留</th><th>看地圖 vs 回報</th><th class="n">回報數</th></tr></thead><tbody>
+  ${UL.map(u=>{const t=type(u),all=(u.map+u.rep)||1;return `<tr data-usel="${esc(u.uid)}" class="${sel===u.uid?'sel':''}" style="cursor:pointer"><td data-l="使用者"><b>${esc(name(u.uid))}</b></td><td data-l="類型"><span class="tag" style="background:${KIND[t][1]};color:#fff">${KIND[t][0].replace(/（.*/,'')}</span><span class="small"> 打開 ${u.opens} 次</span></td>
+   <td data-l="上次點開">${esc(fmtShot(u.lastOpen))}</td><td data-l="上次使用">${u.lastUse?esc(fmtShot(u.lastUse)):'<span class="small">還沒有</span>'}</td><td class="n" data-l="上次停留">${fmtSec(u.lastDur)}</td><td class="n" data-l="總停留">${fmtSec(u.dur)}</td>
+   <td data-l="看地圖 vs 回報"><div class="ubar"><i style="width:${Math.round(u.map/all*100)}%;background:#1f6bff"></i><i style="width:${Math.round(u.rep/all*100)}%;background:#ff5a36"></i></div><span class="small">地圖 ${fmtSec(u.map)} · 回報 ${fmtSec(u.rep)}</span></td><td class="n" data-l="回報數">${u.sub}</td></tr>`}).join('')||'<tr><td colspan="8" class="small">還沒有使用紀錄。這個功能剛上線，玩家打開新版之後才開始記錄。</td></tr>'}
+  </tbody></table></div>`;
 }
 /* ---------- 狗狗通報：把自己的回報送給我們，由我們協助通報相關單位 ---------- */
 const INC_TYPES=[['hurt','🩹 受傷或生病'],['chase','🏃 追人、追車'],['bark','📢 吠叫威嚇'],['bite','⚠️ 咬人或攻擊'],['pack','🐕‍🦺 成群聚集'],['new','🆕 新出現的狗'],['puppy','🍼 幼犬'],['other','其他']];
@@ -1227,7 +1319,7 @@ async function sendIncident(btn){
   btn.disabled=true;btn.textContent='送出中…';
   const id=newId();
   if(await write(()=>gstore.put('incidents',id,doc))){
-    S.myInc=(S.myInc||[]).concat([{...doc,id}]);b.remove();
+    S.myInc=(S.myInc||[]).concat([{...doc,id}]);b.remove();trkAct('incident');
     toast('已收到通報，我們會幫忙通報相關單位 🙏',5000);
     const rb=document.querySelector(`[data-act=incOpen][data-sid="${rep.sid}"]`);if(rb){rb.outerHTML='<div class="small incdone">✅ 已通報，我們會幫忙通報相關單位</div>'}
     if(TRAIL&&S.view==='map')renderTrailMap();
@@ -1506,7 +1598,7 @@ document.addEventListener('click',async e=>{
   if(e.target.id==='sos'){$('#sos').hidden=true;return}
   if(e.target.id==='locHelp'){e.target.remove();return}
   const tdb=e.target.closest('[data-tdog]');if(tdb){S.tdog=tdb.dataset.tdog||null;renderTrailMap();return}
-  const tvb=e.target.closest('[data-tview]');if(tvb){S.tview=tvb.dataset.tview;renderTrailMap();if(S.tview==='map')$('#mapfig').scrollIntoView({behavior:'smooth',block:'center'});return}
+  const tvb=e.target.closest('[data-tview]');if(tvb){S.tview=tvb.dataset.tview;if(S.tview==='list')trkAct('list');renderTrailMap();if(S.tview==='map')$('#mapfig').scrollIntoView({behavior:'smooth',block:'center'});return}
   const tr=e.target.closest('[data-trange]');if(tr){S.trange=tr.dataset.trange;const mo=MAPS[S.view==='admin'?'amap':'map'];if(mo)mo.fitted=false;S.view==='admin'?renderAdminMap():renderMap();return}
   const isc=e.target.closest('[data-isc]');if(isc){S.isl={scene:isc.dataset.isc,edit:false,sel:null};renderIsland();return}
   const ca=e.target.closest('[data-act^="cat"],[data-act=classifyQuick]');
@@ -1518,6 +1610,8 @@ document.addEventListener('click',async e=>{
     if(a==='classifyQuick'){const [c,sid]=ca.dataset.key.split('|');ca.disabled=true;classifyOne(c,sid,ca.dataset.dog,'').then(ok=>{if(ok){toast('已歸類');renderClassify()}});return}
   }
   const inf=e.target.closest('[data-incf]');if(inf){S.incFilt=inf.dataset.incf;renderIncidents();return}
+  const ud=e.target.closest('[data-udays]');if(ud){S.uDays=+ud.dataset.udays;renderUsage();return}
+  const us=e.target.closest('[data-usel]');if(us&&S.admin){S.uSel=us.dataset.usel||null;renderUsage();$('#a-usage').scrollIntoView({behavior:'smooth',block:'start'});return}
   const rf=e.target.closest('[data-rfilt]');if(rf){S.rFilt=rf.dataset.rfilt;renderReports();return}
   const ph=e.target.closest('[data-photo]');if(ph){const [c,id]=ph.dataset.photo.split('|');openPhoto(c,id,ph.getAttribute('src'));return}
   const zm=e.target.closest('[data-zoom]');if(zm){const b=document.createElement('div');b.className='sheet';b.innerHTML=`<div class="sheetbox" style="padding:8px" data-act="zoomClose"><img src="${zm.dataset.zoom}" style="width:100%;border-radius:12px;display:block" alt=""></div>`;b.addEventListener('click',()=>b.remove());document.body.append(b);return}
@@ -1534,6 +1628,7 @@ document.addEventListener('click',async e=>{
   if(act==='join')joinGroup();
   if(act==='submit')submit();
   if(act==='shoot'){shoot();return}
+  if(act==='uReload'&&S.isAdmin){S.sess=null;renderUsage();return}
   if(act==='scanInvalid'&&S.isAdmin){scanInvalid(a);return}
   if(act==='markInvalid'&&S.isAdmin){const [c,sid]=a.dataset.key.split('|');const g=S.A.groups.find(x=>x.code===c),s=g&&g.sightings.find(x=>x.id===sid);if(!s)return;
     const why=prompt('標記為無效的原因：\n1 沒有拍到狗\n2 重複回報\n3 翻拍螢幕或網路圖片\n4 其他（直接輸入文字）','1');if(why==null)return;

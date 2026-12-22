@@ -56,6 +56,13 @@ service cloud.firestore {
       allow read, write: if (signedIn() && request.auth.uid == uid) || isAdmin();
     }
 
+    // 使用紀錄：每人只能寫自己的；只有管理員能讀
+    match /sessions/{id} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+      allow read, delete: if isAdmin();
+    }
+
     // 狗狗通報：玩家只能送出自己的通報、看自己的；管理員可以看全部、改狀態
     match /incidents/{id} {
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'new';

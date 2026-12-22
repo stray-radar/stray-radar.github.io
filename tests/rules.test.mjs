@@ -65,6 +65,12 @@ await run('admin can change status', () => assertSucceeds(updateDoc(doc(admin, '
 await run('admin can save AI suggestion', () => assertSucceeds(updateDoc(doc(admin, 'groups/CCCCCC/sightings/s0'), { aiSuggest: { top: [] } })));
 await run('admin can mark report invalid', () => assertSucceeds(updateDoc(doc(admin, 'groups/CCCCCC/sightings/s0'), { valid: false, reason: '重複回報' })));
 await run('member cannot change validity', () => assertFails(updateDoc(doc(bob, 'groups/CCCCCC/sightings/s0'), { valid: true, reason: '' })));
+const SES = { uid: 'eve', start: 1, last: 2, dur: 5, secs: { map: 5 }, acts: {} };
+await run('player can log own session', () => assertSucceeds(setDoc(doc(stranger, 'sessions/x1'), SES)));
+await run('player can update own session', () => assertSucceeds(setDoc(doc(stranger, 'sessions/x1'), { ...SES, dur: 10 })));
+await run('player cannot log as others', () => assertFails(setDoc(doc(stranger, 'sessions/x2'), { ...SES, uid: 'bob' })));
+await run('player cannot read sessions', () => assertFails(getDoc(doc(stranger, 'sessions/x1'))));
+await run('admin can read sessions', () => assertSucceeds(getDocs(collection(admin, 'sessions'))));
 console.log(results.join('\n'));
 await env.cleanup();
 if (results.some(r => r.startsWith('FAIL') && !r.includes('old method'))) process.exit(1);
