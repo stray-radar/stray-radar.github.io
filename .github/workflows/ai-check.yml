@@ -16,6 +16,7 @@ jobs:
           echo "== Firestore 從網站來（應可用）"; curl -sS -m 30 -H "Referer: https://stray-radar.github.io/trail/" "$FS" | head -c 300; echo
           IT="https://identitytoolkit.googleapis.com/v1/projects?key=$KEY"
           echo "== Auth 不帶網站來源（應被擋）"; curl -sS -m 30 "$IT" | head -c 400; echo
+          echo "== Auth 從登入視窗來（應可用）"; curl -sS -m 30 -H "Referer: https://stray-radar-ce63e.firebaseapp.com/__/auth/handler" "$IT" | head -c 200; echo
           echo "== Auth 從網站來（應可用）"; curl -sS -m 30 -H "Referer: https://stray-radar.github.io/trail/" "$IT" | head -c 200; echo
           for m in gemini-3-flash-preview; do
             echo "== AI Logic $m（從網站來）"
@@ -27,5 +28,3 @@ jobs:
           curl -sS -m 30 -X POST "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$KEY" \
             -H "Referer: https://stray-radar.github.io/" -H "Content-Type: application/json" \
             -d '{"contents":[{"parts":[{"text":"hi"}]}]}' | head -c 400; echo
-      - name: 用狗狗圖鑑測試辨識
-        run: pip install -q pillow && python3 tools/ai_probe.py
