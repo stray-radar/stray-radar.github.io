@@ -34,7 +34,7 @@ service cloud.firestore {
         allow create: if isMember(code) && request.resource.data.uid == request.auth.uid;
         allow update: if ((isMember(code) || isAdmin())
                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['flags']))
-                      || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dogId', 'classifiedBy', 'classifiedAt', 'flags']));
+                      || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dogId', 'classifiedBy', 'classifiedAt', 'flags', 'aiSuggest', 'valid', 'reason', 'reviewedBy', 'reviewedAt']));
         allow delete: if isAdmin();
       }
       // 原圖：只能自己上傳，不能改；管理員可刪

@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=60;
+const APP_VER=61;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -1308,12 +1308,12 @@ async function catAddRef(id,thumb){
 function renderClassify(){
   const list=unclassified(),total=S.A.groups.reduce((n,g)=>n+g.sightings.filter(s=>s.valid).length,0);
   $('#a-classify').innerHTML=`<div class="card"><h3 style="font-size:20px">辨識分類</h3><div class="small">把回報照片歸到對應的狗狗，地圖和名冊才會知道是哪一隻。目前 ${list.length} 張未分類（共 ${total} 筆有效回報）。</div>
-    <button class="btn sm ${AIM?'co':'ghost'}" style="margin-top:10px" data-act="aiClassifyAll" ${AIM&&list.length?'':'disabled'}>🤖 用 Gemini 自動分類全部</button>${AIM?'':'<div class="small" style="margin-top:6px">開啟 Firebase AI Logic（Gemini）後就能使用自動分類。</div>'}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm ${AIM?'co':'ghost'}" data-act="aiClassifyAll" ${AIM&&list.length?'':'disabled'}>🤖 用 Gemini 自動分類全部</button><button class="btn sm ghost" data-act="scanInvalid">🔍 掃描無效回報（重複照片、同地點洗回報）</button></div>${AIM?'':'<div class="small" style="margin-top:6px">開啟 Firebase AI Logic（Gemini）後就能使用自動分類。</div>'}</div>
   ${list.slice(0,40).map(({s,g})=>{const sg=s.aiSuggest||{},dl=TRAIL?(S.catalog||[]).slice().sort((a,b)=>(a.active===false)-(b.active===false)):g.dogs,hit=dl.find(d=>d.id===sg.matchId);
     const quick=TRAIL&&sg.top&&sg.top.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${sg.top.map(t=>{const d=catFind(t.id);return d?`<button class="btn sm ghost qpick" data-act="classifyQuick" data-key="${esc(g.code)}|${esc(s.id)}" data-dog="${esc(d.id)}">${d.refs&&d.refs[0]?`<img src="${esc(d.refs[0])}" alt="">`:''}${esc(d.name)} ${Math.round(t.conf*100)}%</button>`:''}).join('')}</div>`:'';
     return `<div class="card"><div style="display:flex;gap:12px"><img src="${esc(s.thumb)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:12px;flex:none"><div style="flex:1;min-width:0"><b>${esc(fmtShot(s.shotAt||s.t))}</b><div class="small">${esc(g.info.teamName||g.code)} · ${esc(name(s.uid))} 回報 · <a href="${gmap(s.lat,s.lng)}" target="_blank" rel="noopener">位置</a></div>${sg.features||s.looks?`<div class="small">🤖 ${esc(sg.features||s.looks)}${hit?`<br>AI 猜是「${esc(hit.name)}」（${Math.round((+sg.conf||0)*100)}%）`:''}</div>`:''}${quick}</div></div>
     <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><select data-csel="${esc(g.code)}|${esc(s.id)}" style="flex:1;min-width:140px">${dl.map(d=>`<option value="${esc(d.id)}" ${hit&&hit.id===d.id?'selected':''}>${esc(d.name)}${d.active===false?'（已不在）':''}</option>`).join('')}<option value="__new" ${hit?'':'selected'}>＋ 新狗狗</option></select>
-    <input data-cname="${esc(g.code)}|${esc(s.id)}" placeholder="新狗狗名字" value="${esc(sg.name||'')}" style="flex:1;min-width:120px"><button class="btn sm co" data-act="classify" data-key="${esc(g.code)}|${esc(s.id)}">歸類</button></div></div>`}).join('')||'<div class="card small">全部都分類好了 🎉</div>'}`;
+    <input data-cname="${esc(g.code)}|${esc(s.id)}" placeholder="新狗狗名字" value="${esc(sg.name||'')}" style="flex:1;min-width:120px"><button class="btn sm co" data-act="classify" data-key="${esc(g.code)}|${esc(s.id)}">歸類</button><button class="btn sm ghost" data-act="markInvalid" data-key="${esc(g.code)}|${esc(s.id)}">✕ 無效</button></div></div>`}).join('')||'<div class="card small">全部都分類好了 🎉</div>'}`;
   if(TRAIL&&AIM&&!S.autoAI)setTimeout(autoIdentify,800);
 }
 async function classifyOne(code,sid,dogId,newName,by){
@@ -1347,9 +1347,39 @@ async function autoIdentify(){
     }catch(e){console.warn('autoIdentify',e);break}
   }}finally{S.autoAI=false}
 }
+// 從縮圖算照片指紋（舊回報沒有存指紋）
+async function phFromThumb(u){try{const im=await loadImg(await (await fetch(u)).blob());return dHash(im)}catch{return null}}
+async function setInvalid(g,s,reason){
+  if(!await write(()=>store.patch(g.code,'sightings',s.id,{valid:false,reason,reviewedBy:'admin',reviewedAt:now()})))return false;
+  s.valid=false;s.reason=reason;
+  if(TRAIL)try{await gstore.patch('reports',s.id,{valid:false})}catch(e){}
+  return true;
+}
+// 掃描所有舊回報，找出重複照片、同一人同地點短時間洗回報
+async function scanInvalid(btn){
+  const all=S.A.groups.flatMap(g=>g.sightings.filter(s=>s.valid&&s.thumb).map(s=>({s,g}))).sort((a,b)=>(a.s.t||0)-(b.s.t||0));
+  btn.disabled=true;let k=0;
+  for(const x of all){if(!x.s.ph){x.ph=await phFromThumb(x.s.thumb)}else x.ph=x.s.ph;if(++k%10===0)btn.textContent=`🔍 計算照片指紋 ${k}/${all.length}`}
+  const ok=h=>h&&hamming(h,'0000000000000000')>=6&&hamming(h,'ffffffffffffffff')>=6;
+  const found=[],kept=[];
+  for(const x of all){const s=x.s,w=s.shotAt||s.t;let why='';
+    if(kept.some(y=>y.s.hash&&y.s.hash===s.hash))why='這張照片已經回報過了';
+    else if(ok(x.ph)&&kept.some(y=>y.ph&&hamming(y.ph,x.ph)<=6))why='這張照片（或幾乎一樣的照片）已經有人回報過了';
+    else{const near=kept.filter(y=>y.s.uid===s.uid&&y.s.lat!=null&&s.lat!=null&&Math.abs((y.s.shotAt||y.s.t)-w)<=REP_WIN&&hav(y.s,s)<=REP_DIST);
+      if(near.length&&s.dogId&&near.some(y=>y.s.dogId===s.dogId))why='同一人 30 分鐘內在附近重複回報同一隻狗';
+      else if(near.length&&ok(x.ph)&&near.some(y=>y.ph&&hamming(y.ph,x.ph)<=14))why='同一人 30 分鐘內在附近拍了很像的照片';
+      else if(near.length>=3)why='同一人同一地點 30 分鐘內回報太多次'}
+    if(why)found.push({...x,why});else kept.push(x)}
+  btn.disabled=false;btn.textContent='🔍 掃描無效回報（重複照片、同地點洗回報）';
+  if(!found.length){toast(`掃描了 ${all.length} 筆有效回報，沒有發現無效回報 👍`,6000);return}
+  if(!confirm(`掃描 ${all.length} 筆，找到 ${found.length} 筆疑似無效回報：\n\n`+found.slice(0,12).map(f=>`・${fmtShot(f.s.shotAt||f.s.t)} ${name(f.s.uid)}：${f.why}`).join('\n')+(found.length>12?`\n…還有 ${found.length-12} 筆`:'')+`\n\n要把它們標記為「未通過」嗎？（不會刪除，之後在「所有回報 › 未通過」看得到）`))return;
+  let n=0;for(const f of found)if(await setInvalid(f.g,f.s,f.why))n++;
+  toast(`已標記 ${n} 筆無效回報`,6000);renderClassify();
+}
 async function aiClassifyAll(btn){
-  const list=unclassified();let done=0,made=0;
+  const list=unclassified().filter(({s})=>!(s.aiSuggest&&s.aiSuggest.notDog));let done=0,made=0,fail=0;
   for(const {s,g} of list){
+    if(fail>=3){toast('Gemini 目前很忙，先停在這裡，等一下再按一次會從沒做完的繼續',7000);break}
     btn.textContent=`🤖 分類中… ${done+1}/${list.length}`;
     try{
       const blob=await (await fetch(s.thumb)).blob();
@@ -1357,7 +1387,8 @@ async function aiClassifyAll(btn){
         if(v&&v.isDog){s.aiSuggest={matchId:v.matchId,conf:v.matchConfidence,top:v.top,features:String(v.features||'').slice(0,60),name:String(v.suggestName||'').slice(0,12)};
           try{await store.patch(g.code,'sightings',s.id,{aiSuggest:s.aiSuggest})}catch(e){}
           if(v.matchId&&aiSure(v)&&await classifyOne(g.code,s.id,v.matchId,'','ai'))made++}
-        done++;continue}
+        else if(v&&!v.isDog){s.aiSuggest={tried:true,notDog:true,features:String(v.features||v.reason||'').slice(0,60)};try{await store.patch(g.code,'sightings',s.id,{aiSuggest:s.aiSuggest})}catch(e){}}
+        fail=0;done++;continue}
       const dogs=g.dogs.slice(0,40).map(d=>({id:d.id,name:d.name,features:d.features||''}));
       const t=await aiCall(`你是流浪狗辨識助手。照片中的狗是否和下列已登記狗狗中的某一隻是同一隻？比對毛色、花紋、體型、耳朵、尾巴與項圈。已登記：${JSON.stringify(dogs)}\n只回覆 JSON：{"isDog":true或false,"matchId":"id或null","matchConfidence":0到1,"features":"25字內外觀","suggestName":"新狗狗的2-3字暱稱"}`,blob);
       const m=t.match(/\{[\s\S]*\}/),v=m?JSON.parse(m[0]):null;
@@ -1365,7 +1396,7 @@ async function aiClassifyAll(btn){
         s.aiSuggest={matchId:v.matchId||null,conf:+v.matchConfidence||0,features:String(v.features||'').slice(0,60),name:String(v.suggestName||'').slice(0,12)};
         if(g.dogs.some(d=>d.id===v.matchId)&&(+v.matchConfidence||0)>=.7){if(await classifyOne(g.code,s.id,v.matchId,'','ai'))made++}
       }
-    }catch(e){console.warn(e)}
+    }catch(e){console.warn(e);fail++}
     done++;
   }
   toast(`AI 自動分類完成：${made} 張已歸類，其餘請手動確認（已附上 AI 建議）`,7000);renderClassify();
@@ -1503,6 +1534,11 @@ document.addEventListener('click',async e=>{
   if(act==='join')joinGroup();
   if(act==='submit')submit();
   if(act==='shoot'){shoot();return}
+  if(act==='scanInvalid'&&S.isAdmin){scanInvalid(a);return}
+  if(act==='markInvalid'&&S.isAdmin){const [c,sid]=a.dataset.key.split('|');const g=S.A.groups.find(x=>x.code===c),s=g&&g.sightings.find(x=>x.id===sid);if(!s)return;
+    const why=prompt('標記為無效的原因：\n1 沒有拍到狗\n2 重複回報\n3 翻拍螢幕或網路圖片\n4 其他（直接輸入文字）','1');if(why==null)return;
+    const reason={'1':'照片中沒有拍到狗','2':'重複回報','3':'翻拍螢幕或網路圖片'}[why.trim()]||why.trim().slice(0,40)||'管理員標記無效';
+    setInvalid(g,s,reason).then(ok=>{if(ok){toast('已標記無效');renderClassify()}});return}
   if(act==='goCam'){$('#reportBox').scrollIntoView({behavior:'smooth',block:'start'});return}
   if(act==='incOpen'){openIncident(a.dataset.sid);return}
   if(act==='incClose'){const b=$('#incSheet');if(b)b.remove();return}

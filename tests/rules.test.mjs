@@ -62,6 +62,9 @@ await run('player can read own incident', () => assertSucceeds(getDoc(doc(strang
 await run('others cannot read incident', () => assertFails(getDoc(doc(bob, 'incidents/i1'))));
 await run('player cannot change status', () => assertFails(updateDoc(doc(stranger, 'incidents/i1'), { status: 'done' })));
 await run('admin can change status', () => assertSucceeds(updateDoc(doc(admin, 'incidents/i1'), { status: 'doing' })));
+await run('admin can save AI suggestion', () => assertSucceeds(updateDoc(doc(admin, 'groups/CCCCCC/sightings/s0'), { aiSuggest: { top: [] } })));
+await run('admin can mark report invalid', () => assertSucceeds(updateDoc(doc(admin, 'groups/CCCCCC/sightings/s0'), { valid: false, reason: '重複回報' })));
+await run('member cannot mark report invalid', () => assertFails(updateDoc(doc(bob, 'groups/CCCCCC/sightings/s0'), { valid: false })));
 console.log(results.join('\n'));
 await env.cleanup();
 if (results.some(r => r.startsWith('FAIL') && !r.includes('old method'))) process.exit(1);
