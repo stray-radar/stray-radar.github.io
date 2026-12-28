@@ -1,0 +1,15 @@
+# 顯示 Android App 簽章的 SHA-1／SHA-256 指紋（公開資訊，註冊 Firebase Android 應用程式時要填）
+name: APK fingerprint
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/apk-fingerprint.yml']
+jobs:
+  show:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        with: { path: ~/.apkkey, key: apk-signing-key-v1 }
+      - run: |
+          if [ ! -f ~/.apkkey/key.jks ]; then echo "沒有找到簽章金鑰"; exit 1; fi
+          keytool -list -v -keystore ~/.apkkey/key.jks -alias stray -storepass "$(cat ~/.apkkey/pw)" | grep -E "SHA1|SHA256"
