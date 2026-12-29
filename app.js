@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=74;
+const APP_VER=75;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -1282,8 +1282,10 @@ function surveyCollect(b,c){
   return ans;
 }
 function surveyVisible(q,ans){return !q.showIf||ans[q.showIf.q]===q.showIf.v}
+function surveyLink(c,uid){return String(c.formUrl||'').replace(/UID(?=&|$)/,encodeURIComponent(uid||''))}
 function openSurvey(){
   const c=surveyCfg();if(!c){toast('目前沒有問卷');return}
+  if(c.formUrl){const u=surveyLink(c,S.uid);ls.set('lr_survey_'+c.id,'1');trkAct('survey');surveyBanner();const w=window.open(u,'_blank','noopener');if(!w)location.href=u;return}
   if(surveyDone()){toast('你已經填過這份問卷了，謝謝你！ 🙏');return}
   const b=document.createElement('div');b.className='sheet';b.id='surveySheet';
   b.innerHTML=`<div class="sheetbox svform"><button class="sheetx" data-act="surveyClose" aria-label="關閉">✕</button><h3 style="font-size:20px;margin:0 0 4px">📝 ${esc(c.title)}</h3><div class="small">${esc(c.intro||'')}</div>
@@ -1312,20 +1314,29 @@ async function loadSurveyResults(){
 }
 function renderSurveyAdmin(){
   const c=surveyCfg()||SURVEY_DEFAULT,R=S.svRes;
-  if(!R){$('#a-survey').innerHTML='<div class="card small">讀取問卷結果中…</div>';setTimeout(loadSurveyResults,0);return}
-  const sum=q=>{const vals=R.map(r=>r.answers&&r.answers[q.id]).filter(v=>v!=null&&v!==''&&!(Array.isArray(v)&&!v.length));
-    if(q.type==='scale'){const n=vals.length,avg=n?vals.reduce((a,b)=>a+(+b),0)/n:0;return `<div class="small">${n} 人回答 · 平均 <b>${avg.toFixed(2)}</b> / 5</div>${[1,2,3,4,5].map(k=>{const m=vals.filter(v=>+v===k).length;return `<div class="svbar"><span>${k}</span><i style="width:${n?m/n*100:0}%"></i><span>${m}</span></div>`}).join('')}`}
-    if(q.type==='single'||q.type==='multi'){const flat=vals.flat(),n=R.length;return `<div class="small">${vals.length} 人回答</div>${(q.opts||[]).map(o=>{const m=flat.filter(v=>v===o).length;return `<div class="svbar"><span>${esc(o)}</span><i style="width:${n?m/n*100:0}%"></i><span>${m}</span></div>`}).join('')}`}
-    return `<div class="small">${vals.length} 則</div>${vals.slice(0,40).map(v=>`<div class="svtext">${esc(v)}</div>`).join('')}`};
-  const vol=R.filter(r=>r.answers&&r.answers.q9==='願意');
-  $('#a-survey').innerHTML=`<div class="card"><div class="row"><h3 style="font-size:20px;margin:0">後測問卷</h3><span class="tag" style="background:${c.active?'#22a06b':'#9aa1a8'};color:#fff">${c.active?'開放填寫中':'未開放'}</span></div>
-   <div class="small" style="margin:6px 0">開放後，所有玩家打開 App 都會在相機上方看到「📝 填寫問卷」。也可以把這個網址傳到 LINE 群組，點開會直接跳出問卷：<br><b>stray-radar.github.io/trail/#survey</b></div>
-   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm ${c.active?'ghost':'co'}" data-act="svToggle">${c.active?'暫停問卷':'開放問卷給所有人'}</button><button class="btn sm ghost" data-act="svEdit">編輯題目</button><button class="btn sm ghost" data-act="svCsv" ${R.length?'':'disabled'}>⬇️ 下載 CSV（含使用紀錄）</button><button class="btn sm ghost" data-act="svReload">重新整理</button></div>
-   <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" data-act="svMail" ${c.mail===false?'':'checked'}> 開放時自動寄 Gmail 通知給用 Google 登入過的人（每 15 分鐘檢查一次，同一個人只寄一次，已填過的不寄）</label>
+  if(!R){$('#a-survey').innerHTML='<div class="card small">讀取中…</div>';setTimeout(loadSurveyResults,0);return}
+  $('#a-survey').innerHTML=`<div class="card"><div class="row"><h3 style="font-size:20px;margin:0">後測問卷（Google 表單）</h3><span class="tag" style="background:${c.active?'#22a06b':'#9aa1a8'};color:#fff">${c.active?'開放填寫中':'未開放'}</span></div>
+   <label class="f">Google 表單「預先填入」連結</label>
+   <input id="svUrl" value="${esc(c.formUrl||'')}" placeholder="https://docs.google.com/forms/d/e/…/viewform?usp=pp_url&entry.123=UID" style="width:100%;box-sizing:border-box">
+   <div class="small" style="margin:4px 0">連結最後的 <b>UID</b> 會自動換成每個人的使用者代號，這樣 Google 表單的回答就能對回後台的使用紀錄。沒有 UID 也可以，只是對不回去。</div>
+   <button class="btn sm ghost" data-act="svUrlSave">儲存連結</button>
+   ${c.formUrl?`<a class="btn sm ghost" href="${esc(surveyLink(c,'test'))}" target="_blank" rel="noopener">試開一次</a>`:''}
+   <hr style="border:0;border-top:1px solid var(--line);margin:12px 0">
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm ${c.active?'ghost':'co'}" data-act="svToggle" ${c.formUrl?'':'disabled'}>${c.active?'暫停問卷':'開放問卷給所有人'}</button></div>
+   <div class="small" style="margin:6px 0">開放後，所有人打開 App 會在相機上方看到「📝 填寫」，點了就開 Google 表單。也可以把這個網址傳到 LINE 群組：<b>stray-radar.github.io/trail/#survey</b></div>
+   <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-act="svMail" ${c.mail===false?'':'checked'}> 開放時自動寄 Gmail 通知給用 Google 登入過的人（每人一次）</label>
    ${S.svMail&&S.svMail.sid===c.id?`<div class="small">📧 已寄出 ${S.svMail.ok||0} 封${S.svMail.fail?`、失敗 ${S.svMail.fail} 封`:''} · 最後一次 ${esc(fmtShot(S.svMail.last))}</div>`:(c.active&&c.mail!==false?'<div class="small">📧 等待寄信（開放後 15 分鐘內）</div>':'')}
-   <div class="kpis" style="margin-top:10px"><div class="stat"><b>${R.length}</b><span class="small">份回覆</span></div><div class="stat"><b>${vol.length}</b><span class="small">願意受訪</span></div></div></div>
-   ${vol.length?`<h2>願意受訪的人</h2><div class="card">${vol.map(r=>`<div class="feed"><div style="flex:1"><b>${esc(r.nick||name(r.uid))}</b> <span class="small">隊伍 ${esc(r.code||'')} · ${esc(fmtShot(r.t))}</span><div>☎️ ${esc(r.answers.q10||'（沒有留聯絡方式）')}</div></div></div>`).join('')}</div>`:''}
-   <h2>各題結果</h2>${c.questions.map(q=>`<div class="card"><b>${esc(q.text)}</b>${sum(q)}</div>`).join('')}`;
+   <div style="margin-top:10px"><button class="btn sm ghost" data-act="svCsvUse">⬇️ 下載使用紀錄 CSV（用使用者代號對 Google 表單）</button></div></div>`;
+}
+function surveyCSVUse(){
+  const U={};for(const x of (S.sess||[]).filter(x=>!x.admin)){const u=U[x.uid]||(U[x.uid]={opens:0,dur:0,map:0,rep:0,last:0});u.opens++;u.dur+=x.dur||0;u.map+=((x.secs||{}).map||0)+((x.secs||{}).list||0);u.rep+=(x.secs||{}).report||0;u.last=Math.max(u.last,x.last||x.start||0)}
+  const ids=new Set([...Object.keys(U),...(S.A?S.A.groups.flatMap(g=>g.members.map(m=>m.id)):[])]);
+  const team=uid=>{const g=S.A&&S.A.groups.find(g=>g.members.some(m=>m.id===uid));return g?(g.info.teamName||g.code):''};
+  const repN=uid=>S.A?S.A.groups.reduce((a,g)=>a+g.sightings.filter(s=>s.uid===uid).length,0):0;
+  const cell=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const rows=[...ids].map(id=>{const u=U[id]||{};return [id,name(id),team(id),u.opens||0,u.dur||0,u.map||0,u.rep||0,repN(id),u.last?new Date(u.last).toLocaleString('zh-TW'):''].map(cell).join(',')});
+  const blob=new Blob(['\ufeff'+['使用者代號,暱稱,隊伍,打開次數(30天),總停留秒數(30天),看地圖秒數,回報畫面秒數,回報總數,最後打開',...rows].join('\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`浪浪雷達使用紀錄_${new Date().toISOString().slice(0,10)}.csv`;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
 }
 function surveyCSV(){
   const c=surveyCfg()||SURVEY_DEFAULT,R=S.svRes||[],U={};
@@ -1870,9 +1881,13 @@ document.addEventListener('click',async e=>{
   if(act==='surveySkip'){const c=surveyCfg();if(c)ls.set('lr_survey_skip',c.id);surveyBanner();toast('之後可以在基地找到問卷');return}
   if(act==='surveyClose'){const b=$('#surveySheet');if(b)b.remove();return}
   if(act==='surveySend'){sendSurvey(a);return}
-  if(S.isAdmin&&act==='svToggle'){const c={...(surveyCfg()||SURVEY_DEFAULT)};c.active=!c.active;write(()=>gstore.put('config','survey',{...c,t:now()})).then(ok=>{if(ok){S.survey=c;renderSurveyAdmin();toast(c.active?(c.mail===false?'問卷已開放，所有人打開 App 都會看到':'問卷已開放，15 分鐘內會寄 Gmail 通知'):'問卷已暫停',5000)}});return}
+  if(S.isAdmin&&act==='svToggle'){const c={...(surveyCfg()||SURVEY_DEFAULT)};if(!c.formUrl){toast('請先貼上 Google 表單連結');return}c.active=!c.active;write(()=>gstore.put('config','survey',{...c,t:now()})).then(ok=>{if(ok){S.survey=c;renderSurveyAdmin();toast(c.active?(c.mail===false?'問卷已開放，所有人打開 App 都會看到':'問卷已開放，15 分鐘內會寄 Gmail 通知'):'問卷已暫停',5000)}});return}
   if(S.isAdmin&&act==='svMail'){const c={...(surveyCfg()||SURVEY_DEFAULT),mail:a.checked};write(()=>gstore.put('config','survey',{...c,t:now()})).then(ok=>{if(ok){S.survey=c;renderSurveyAdmin()}});return}
   if(S.isAdmin&&act==='svEdit'){surveyEdit();return}
+  if(S.isAdmin&&act==='svUrlSave'){const u=$('#svUrl').value.trim();if(u&&!/^https:\/\/(docs\.google\.com\/forms|forms\.gle)\//.test(u)){toast('請貼 Google 表單的連結');return}
+    const c={...(surveyCfg()||SURVEY_DEFAULT),formUrl:u,id:(surveyCfg()&&surveyCfg().formUrl===u)?surveyCfg().id:'g'+Date.now().toString(36)};
+    write(()=>gstore.put('config','survey',{...c,t:now()})).then(ok=>{if(ok){S.survey=c;renderSurveyAdmin();toast('已儲存')}});return}
+  if(S.isAdmin&&act==='svCsvUse'){(async()=>{if(!S.sess)await loadSessions();if(!S.A)await loadAdmin();S.svRes=[];surveyCSVUse()})();return}
   if(S.isAdmin&&act==='svReload'){S.svRes=null;renderSurveyAdmin();return}
   if(S.isAdmin&&act==='svCsv'){(async()=>{if(!S.sess)await loadSessions();if(!S.A)await loadAdmin();surveyCSV()})();return}
   if(act==='zoomTog'){setZoom(ZM.z<1.9?2:ZM.z<4.9&&ZM.max>=5?5:1);return}

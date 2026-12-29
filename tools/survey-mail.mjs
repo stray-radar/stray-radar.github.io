@@ -6,12 +6,13 @@ import fs from 'node:fs';
 const sa = JSON.parse(fs.readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, 'utf8'));
 admin.initializeApp({ credential: admin.credential.cert(sa) });
 const db = admin.firestore();
-const URL = 'https://stray-radar.github.io/trail/#survey';
+const APP = 'https://stray-radar.github.io/trail/#survey';
 
 const cfg = (await db.doc('config/survey').get()).data();
 if (!cfg || !cfg.active) { console.log('問卷沒有開放，不寄信'); process.exit(0); }
 if (cfg.mail === false) { console.log('管理員關掉了 Gmail 通知'); process.exit(0); }
 const sid = cfg.id || 'post1';
+const link = uid => cfg.formUrl ? String(cfg.formUrl).replace(/UID(?=&|$)/, encodeURIComponent(uid)) : APP;
 
 // 收件人：用 Google 登入過、有 Email 的帳號；排除管理員、已填答、已寄過的人
 const admins = new Set((await db.collection('admins').get()).docs.map(d => d.id));
@@ -38,15 +39,16 @@ const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 
 let ok = 0, fail = 0;
 for (const u of to) {
+  const URL = link(u.uid);
   try {
     await mail.sendMail({
       from: `浪浪雷達 <${GMAIL_USER}>`, to: u.email,
       subject: `📝 ${cfg.title || '浪浪雷達使用後問卷'}`,
-      text: `${u.name ? u.name + ' 你好，' : '你好，'}\n\n${cfg.intro || ''}\n\n填寫問卷（約 2～3 分鐘）：${URL}\n\n請用你平常登入浪浪雷達的帳號打開。謝謝你幫忙記錄校園狗狗！\n\n不想再收到通知，直接回這封信告訴我們就好。`,
+      text: `${u.name ? u.name + ' 你好，' : '你好，'}\n\n${cfg.intro || ''}\n\n填寫問卷（約 2～3 分鐘）：${URL}\n\n謝謝你幫忙記錄校園狗狗！\n\n不想再收到通知，直接回這封信告訴我們就好。`,
       html: `<div style="font-family:sans-serif;font-size:16px;line-height:1.6;max-width:520px">
         <p>${u.name ? esc(u.name) + ' 你好，' : '你好，'}</p><p>${esc(cfg.intro)}</p>
         <p><a href="${URL}" style="display:inline-block;background:#ff5a36;color:#fff;padding:12px 22px;border-radius:12px;text-decoration:none;font-weight:700">填寫問卷（約 2～3 分鐘）</a></p>
-        <p style="color:#666;font-size:14px">請用你平常登入浪浪雷達的帳號打開。謝謝你幫忙記錄校園狗狗！🐾<br>不想再收到通知，直接回這封信告訴我們就好。</p></div>`
+        <p style="color:#666;font-size:14px">謝謝你幫忙記錄校園狗狗！🐾<br>不想再收到通知，直接回這封信告訴我們就好。</p></div>`
     });
     await db.doc(`surveyMail/${sid}_${u.uid}`).set({ sid, uid: u.uid, t: Date.now() });
     ok++;
