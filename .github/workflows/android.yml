@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/android.yml', 'icons/android/**']
+    paths: ['.github/workflows/android.yml', 'icons/android/**', 'android/**']
 permissions:
   contents: write
 concurrency: android
@@ -18,10 +18,12 @@ jobs:
             name: 浪浪雷達
             url: https://stray-radar.github.io/
             file: stray-radar.apk
+            native: ''
           - id: tw.straydog.trail
             name: 浪浪雷達足跡版
             url: https://stray-radar.github.io/trail/
             file: stray-radar-trail.apk
+            native: 'google'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -47,13 +49,22 @@ jobs:
           mkdir shell && cd shell
           npm init -y >/dev/null
           npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 >/dev/null
+          # 足跡版：加入手機內建的 Google 登入（只回傳憑證，登入交給網頁上的 Firebase）
+          if [ "${{ matrix.native }}" = google ]; then npm i --legacy-peer-deps @capacitor-firebase/authentication@7 >/dev/null; fi
           mkdir www && printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=%s">載入中…' "${{ matrix.url }}" > www/index.html
           cat > capacitor.config.json <<JSON
           {"appId":"${{ matrix.id }}","appName":"${{ matrix.name }}","webDir":"www",
            "server":{"url":"${{ matrix.url }}","androidScheme":"https"},
-           "android":{"allowMixedContent":false}}
+           "android":{"allowMixedContent":false},
+           "plugins":{"FirebaseAuthentication":{"skipNativeAuth":true,"providers":["google.com"]}}}
           JSON
           npx cap add android
+          if [ "${{ matrix.native }}" = google ]; then
+            cp ../android/google-services.trail.json android/app/google-services.json
+            sed -i 's/^ext {/ext {\n    rgcfaIncludeGoogle = true/' android/variables.gradle
+            grep -n "rgcfaIncludeGoogle\|google-services" android/variables.gradle android/build.gradle android/app/build.gradle | head
+            npx cap sync android
+          fi
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />#' $M
           grep -c ACCESS_FINE_LOCATION $M

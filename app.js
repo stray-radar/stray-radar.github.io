@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=65;
+const APP_VER=66;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -1574,7 +1574,7 @@ const IN_APP=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capa
 function inAppLoginNotice(next){
   const b=document.createElement('div');b.className='sheet';
   b.innerHTML=`<div class="sheetbox"><button class="sheetx" aria-label="關閉">✕</button><h3 style="font-size:20px;margin:0 0 8px">App 裡不能用 Google 登入</h3>
-  <p class="small">Google 規定不能在 App 裡面登入 Google 帳號，所以這個功能要改用瀏覽器。</p>
+  <p class="small">你的 App 是舊版，還不能用 Google 登入。到 stray-radar.github.io/get/ 下載新版 App 就可以直接登入；或用下面的方法。</p>
   ${next==='admin'?`<p><b>管理員：</b>後台請用 Chrome 打開<br><code>stray-radar.github.io/trail/#admin</code> 登入。</p>`:`<p><b>想把瀏覽器裡的進度帶進 App：</b>用 Chrome 打開 stray-radar.github.io/trail/ → 基地 → 隊伍卡片按「📱 把進度帶到手機 App」，會出現 6 位數連結碼，再回到 App 按「輸入連結碼」填進去。</p><button class="btn ghost" style="width:100%;margin-bottom:8px" data-act="linkUse">輸入連結碼</button>`}
   <button class="btn co" style="width:100%">知道了</button></div>`;
   b.addEventListener('click',e=>{if(e.target===b||e.target.closest('button'))b.remove()});document.body.append(b);
@@ -1606,8 +1606,20 @@ function linkUse(){
     toast('✅ 已連結，進入你的隊伍了',5000);
   }catch(e){console.warn(e);toast('連結失敗：'+(e.code||e.message))}})();
 }
+// App 裡改用手機內建的 Google 登入（新版 APK 才有），拿到憑證後交給 Firebase
+const NATIVE_GOOGLE=()=>window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.FirebaseAuthentication;
+async function nativeGoogle(){
+  const FA=NATIVE_GOOGLE(),r=await FA.signInWithGoogle();
+  const tok=r&&r.credential&&r.credential.idToken;if(!tok)throw new Error('沒有拿到 Google 登入憑證');
+  const cred=AU.GoogleAuthProvider.credential(tok),cu=AUTH.currentUser;
+  if(cu&&cu.providerData.some(p=>p.providerId==='google.com'))return cu;
+  try{return cu&&cu.isAnonymous?(await AU.linkWithCredential(cu,cred)).user:(await AU.signInWithCredential(AUTH,cred)).user}
+  catch(e){if(e&&(e.code==='auth/credential-already-in-use'||e.code==='auth/email-already-in-use')){ls.set('lr_code',null);return (await AU.signInWithCredential(AUTH,cred)).user}throw e}
+}
 async function googleSignIn(next){
-  if(IN_APP){inAppLoginNotice(next);return null}
+  if(IN_APP){
+    if(NATIVE_GOOGLE()){try{return await nativeGoogle()}catch(e){console.warn('native google',e);if(/cancel/i.test(String(e&&e.message)))return null;toast('Google 登入失敗：'+(e.code||e.message||e),6000);return null}}
+    inAppLoginNotice(next);return null}
   const cu=AUTH.currentUser;
   if(cu&&cu.providerData.some(p=>p.providerId==='google.com'))return cu;
   const prov=new AU.GoogleAuthProvider();
@@ -1619,7 +1631,7 @@ async function googleSignIn(next){
   }
 }
 async function redirectLogin(next){
-  if(IN_APP){inAppLoginNotice(next);return}
+  if(IN_APP){if(NATIVE_GOOGLE()){const u=await googleSignIn(next);if(u)afterGoogle(next)}else inAppLoginNotice(next);return}
   try{sessionStorage.setItem('lr_after',next||'')}catch{}
   const prov=new AU.GoogleAuthProvider(),cu=AUTH.currentUser;
   if(cu&&cu.isAnonymous)await AU.linkWithRedirect(cu,prov);else await AU.signInWithRedirect(AUTH,prov);

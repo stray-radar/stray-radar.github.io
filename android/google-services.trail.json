@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "1081234225632",
+    "project_id": "stray-radar-ce63e",
+    "storage_bucket": "stray-radar-ce63e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1081234225632:android:9981832586c3155b5ad385",
+        "android_client_info": {
+          "package_name": "tw.straydog.trail"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1081234225632-sd8smfcqf55up4q68juquvu6m765c5ef.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "tw.straydog.trail",
+            "certificate_hash": "c26ee1c78fc0c15b899cc135025f6476007b6600"
+          }
+        },
+        {
+          "client_id": "1081234225632-pqm8atm11vshaujatdbg7plk57e4gur8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCNaf4rpeQM5JtIx2lgQ1PYymJhTiGQ6Us"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1081234225632-pqm8atm11vshaujatdbg7plk57e4gur8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
