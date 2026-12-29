@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=64;
+const APP_VER=65;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -781,9 +781,10 @@ async function syncCam(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camFail('這個瀏覽器不能在 App 裡開相機');return}
   camBusy=true;$('#camHint').textContent='開啟相機中…';$('#camHint').hidden=false;
   try{
-    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}},audio:false});
+    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440},zoom:true},audio:false});
     if(!camWanted()){st.getTracks().forEach(t=>t.stop());return}
     CAM=st;const v=$('#camVideo');v.srcObject=st;await v.play().catch(()=>{});
+    zoomInit(st);
     $('#camHint').hidden=true;$('#camFallback').hidden=true;
     // 順便先抓好定位，按快門時就能馬上用
     if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>{S.me={lat:p.coords.latitude,lng:p.coords.longitude,t:now(),acc:Math.round(p.coords.accuracy)}},()=>{},{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
@@ -791,11 +792,34 @@ async function syncCam(){
   finally{camBusy=false}
 }
 function camFail(msg){stopCam();const h=$('#camHint');h.textContent=msg;h.hidden=false;$('#liveCam').hidden=true;$('#camFallback').hidden=false;S.camFailed=msg}
-function stopCam(){if(CAM){CAM.getTracks().forEach(t=>t.stop());CAM=null}const v=$('#camVideo');if(v)v.srcObject=null}
+function stopCam(){if(CAM){CAM.getTracks().forEach(t=>t.stop());CAM=null}const v=$('#camVideo');if(v){v.srcObject=null;v.style.transform=''}}
+/* ---------- 相機縮放：兩指捏合或拉滑桿；手機支援就用相機本身的變焦，不支援就用數位放大 ---------- */
+const ZM={hw:false,min:1,max:5,z:1,track:null};
+function zoomInit(st){
+  const t=st.getVideoTracks()[0];ZM.track=t;ZM.hw=false;ZM.min=1;ZM.max=5;
+  try{const c=t.getCapabilities&&t.getCapabilities();if(c&&c.zoom&&c.zoom.max>c.zoom.min){ZM.hw=true;ZM.min=c.zoom.min;ZM.max=Math.min(c.zoom.max,10)}}catch{}
+  const sl=$('#zoomSl');if(sl){sl.min=ZM.min;sl.max=ZM.max;sl.step=.1}
+  setZoom(ZM.hw?Math.max(ZM.min,(t.getSettings&&t.getSettings().zoom)||ZM.min):1);
+}
+function setZoom(z){
+  z=Math.max(ZM.min,Math.min(ZM.max,+z||1));ZM.z=z;
+  const v=$('#camVideo'),lab=$('#zoomLab'),sl=$('#zoomSl');
+  if(ZM.hw&&ZM.track){ZM.track.applyConstraints({advanced:[{zoom:z}]}).catch(()=>{});if(v)v.style.transform=''}
+  else if(v)v.style.transform=z>1?`scale(${z})`:'';
+  if(lab)lab.textContent=(Math.round(z*10)/10)+'×';if(sl&&+sl.value!==z)sl.value=z;
+}
+(function(){
+  let d0=0,z0=1;const dist=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+  document.addEventListener('touchstart',e=>{if(e.touches.length===2&&e.target.closest('#liveCam')){d0=dist(e);z0=ZM.z}},{passive:true});
+  document.addEventListener('touchmove',e=>{if(d0&&e.touches.length===2&&e.target.closest('#liveCam')){e.preventDefault();setZoom(z0*dist(e)/d0)}},{passive:false});
+  document.addEventListener('touchend',e=>{if(e.touches.length<2)d0=0},{passive:true});
+  document.addEventListener('input',e=>{if(e.target.id==='zoomSl')setZoom(e.target.value)});
+})();
 async function shoot(){
   trkAct('shot');
   const v=$('#camVideo');if(!CAM||!v.videoWidth){toast('相機還沒準備好');return}
-  const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+  const c=document.createElement('canvas'),dz=ZM.hw?1:ZM.z,sw=v.videoWidth/dz,sh=v.videoHeight/dz;c.width=Math.round(sw);c.height=Math.round(sh);
+  c.getContext('2d').drawImage(v,(v.videoWidth-sw)/2,(v.videoHeight-sh)/2,sw,sh,0,0,c.width,c.height);
   $('#liveCam').classList.add('flash');setTimeout(()=>$('#liveCam').classList.remove('flash'),300);
   const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.92));if(!blob){toast('拍照失敗，請再試一次');return}
   const f=new File([blob],'camera-'+now()+'.jpg',{type:'image/jpeg',lastModified:now()});
@@ -1673,6 +1697,7 @@ document.addEventListener('click',async e=>{
   if(act==='join')joinGroup();
   if(act==='submit')submit();
   if(act==='shoot'){shoot();return}
+  if(act==='zoomTog'){setZoom(ZM.z<1.9?2:ZM.z<4.9&&ZM.max>=5?5:1);return}
   if(act==='linkMake'){linkMake();return}
   if(act==='linkUse'){linkUse();return}
   if(act==='uReload'&&S.isAdmin){S.sess=null;renderUsage();return}
