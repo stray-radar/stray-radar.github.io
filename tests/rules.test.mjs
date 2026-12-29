@@ -77,6 +77,12 @@ await run('app can claim link code', () => assertSucceeds(updateDoc(doc(bob, 'li
 await run('link cannot be claimed twice', () => assertFails(updateDoc(doc(admin, 'links/123456'), { appUid: 'alice', claimedAt: 2 })));
 await run('player cannot make admins', () => assertFails(setDoc(doc(stranger, 'admins/zzz'), { role: 'admin', linkedFrom: 'eve' })));
 await run('admin cannot create admins either', () => assertFails(setDoc(doc(admin, 'admins/bobapp'), { role: 'admin', linkedFrom: 'alice' })));
+const SV = { sid: 'post1', uid: 'eve', answers: { q1: 5 }, t: 1 };
+await run('player can answer survey', () => assertSucceeds(setDoc(doc(stranger, 'surveyResponses/post1_eve'), SV)));
+await run('player cannot answer as others', () => assertFails(setDoc(doc(stranger, 'surveyResponses/post1_bob'), { ...SV, uid: 'bob' })));
+await run('others cannot read answers', () => assertFails(getDoc(doc(bob, 'surveyResponses/post1_eve'))));
+await run('admin can read answers', () => assertSucceeds(getDocs(collection(admin, 'surveyResponses'))));
+await run('player cannot change survey config', () => assertFails(setDoc(doc(stranger, 'config/survey'), { active: true })));
 console.log(results.join('\n'));
 await env.cleanup();
 if (results.some(r => r.startsWith('FAIL') && !r.includes('old method'))) process.exit(1);

@@ -112,11 +112,16 @@ a.sos{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-co
 .chip input{margin:0;width:auto;height:auto}.incchips .chip{margin:0;min-height:0;line-height:1.3;width:auto}.sheetx{position:absolute;right:12px;top:10px;border:0;background:none;font-size:20px;cursor:pointer}
 .incitem img{width:76px;height:76px;object-fit:cover;border-radius:12px}.lnkbtn{border:0;background:none;color:#c0441a;padding:4px 0;font:inherit;font-size:13px;cursor:pointer;text-decoration:underline}
 .incdone{margin-top:10px;color:#22a06b}
-#mapfig{position:relative}.maplock{position:absolute;inset:0;z-index:500;display:grid;place-items:center;text-align:center;padding:20px;background:#fffd;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}.maplock[hidden]{display:none}
+#mapfig{position:relative}#mapfig,#amapfig{isolation:isolate}.maplock{position:absolute;inset:0;z-index:500;display:grid;place-items:center;text-align:center;padding:20px;background:#fffd;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}.maplock[hidden]{display:none}
 .lchart{width:100%;height:auto;display:block}.lleg{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;margin:4px 0}.lleg i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .ubar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:#eef0ee;min-width:90px}.ubar i{display:block;height:100%}tr.sel{background:#fff3ec}
 .linkcode{font:900 44px/1.2 "Noto Sans TC",monospace;letter-spacing:.12em;margin:14px 0;color:#ff5a36}
 html:not(.inapp) .appOnly{display:none}
+.svbanner{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#eef5ff;border:1px solid #cfe0ff}.svbanner[hidden]{display:none}
+.svform .sv-q{margin-top:14px}.sv-t{font-weight:700;margin-bottom:6px}.sv-q[hidden]{display:none}.svform textarea,.svform input:not([type=radio]):not([type=checkbox]){width:100%;box-sizing:border-box}
+.sv-scale{display:flex;gap:6px}.sv-scale label{flex:1}.sv-scale input{display:none}.sv-scale span{display:block;text-align:center;padding:10px 0;border:1px solid #dcdcdc;border-radius:12px;background:#fff;font-weight:700}.sv-scale input:checked+span{background:#ff5a36;color:#fff;border-color:#ff5a36}
+.sv-ends{display:flex;justify-content:space-between;margin-top:2px}.svbar{display:grid;grid-template-columns:minmax(60px,120px) 1fr 30px;gap:8px;align-items:center;font-size:13px;margin:4px 0}.svbar i{display:block;height:10px;border-radius:5px;background:#1f6bff;min-width:2px}
+.svtext{background:#f6f7f5;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:14px}
 .tpwrap{background:none;border:0}
 .lhd{margin:18px 0 6px}
 .privacy{background:#fff6ec;border:1px solid #f3d2b3;line-height:1.6}
@@ -226,7 +231,8 @@ body:not(.trail) .trailonly{display:none}
 </section>
 
 <section class="view" id="v-map">
-  <div class="reportbox" id="reportBox">
+  <div class="card svbanner" id="surveyBanner" hidden></div>
+<div class="reportbox" id="reportBox">
   <h2 style="margin-top:4px">看到狗狗了嗎？拍照回報</h2>
   <p class="small">安全守則：保持距離拍照、不追逐不餵食、不進入私人或危險區域。</p>
   <div class="livecam" id="liveCam">
@@ -278,16 +284,17 @@ body:not(.trail) .trailonly{display:none}
 <section class="view" id="v-sos"></section>
 <section class="view" id="v-admin">
   <div class="row" style="margin-bottom:10px"><h2 style="margin:0">管理後台</h2><button class="btn sm ghost" data-act="adminExit">回到遊戲</button></div>
-  <div class="atabs" id="atabs"><button data-at="reports">所有回報</button><button data-at="incidents">狗狗通報</button><button data-at="map">動物位置</button><button data-at="usage">隊伍與使用者</button><button data-at="missions">任務與活動</button><button data-at="classify">辨識分類</button><button data-at="catalog" class="trailonly">狗狗圖鑑</button><button data-at="sos">緊急電話</button></div>
+  <div class="atabs" id="atabs"><button data-at="reports">所有回報</button><button data-at="incidents">狗狗通報</button><button data-at="survey">問卷</button><button data-at="map">動物位置</button><button data-at="usage">隊伍與使用者</button><button data-at="missions">任務與活動</button><button data-at="classify">辨識分類</button><button data-at="catalog" class="trailonly">狗狗圖鑑</button><button data-at="sos">緊急電話</button></div>
   <div class="row small" style="margin-bottom:8px"><span id="aStamp">尚未載入</span><button class="btn sm ghost" data-act="aReload">重新整理</button></div>
   <div id="a-map" hidden>
     <div class="fig" id="amapfig"><div id="amap" class="lmap" role="region" aria-label="所有隊伍的狗狗位置"></div><div class="mapbtns"><button class="mbtn" data-act="afitAll">看全部</button></div></div>
     <div class="legend"><span><i class="dot" style="background:var(--sky)"></i>定位器即時</span><span><i class="dot" style="background:var(--co)"></i>24 小時內照片</span><span><i class="dot" style="background:var(--off)"></i>超過 24 小時未更新</span></div>
-    <div id="aDetail"></div><h2>全部動物</h2><div id="aDogs"></div>
+    <div id="aDetail"></div><h2 id="aDogsH">全部動物</h2><div id="aDogs"></div>
   </div>
   <div id="a-usage" hidden></div>
   <div id="a-reports" hidden></div>
   <div id="a-incidents" hidden></div>
+  <div id="a-survey" hidden></div>
   <div id="a-classify" hidden></div>
   <div id="a-catalog" hidden></div>
   <div id="a-sos" hidden>
@@ -339,8 +346,8 @@ body:not(.trail) .trailonly{display:none}
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script>window.HTML_VER=69</script>
+<script>window.HTML_VER=71</script>
 <script>window.APP_MODE="trail"</script>
-<script src="../firebase-config.js?v=69"></script>
-<script src="../app.js?v=69"></script>
+<script src="../firebase-config.js?v=71"></script>
+<script src="../app.js?v=71"></script>
 </body></html>

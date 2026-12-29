@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=69;
+const APP_VER=71;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -22,7 +22,7 @@ const ok=s=>s.valid&&!(s.flags||[]).some(f=>f!==s.uid);
 const mem={};let memCb=null;
 const memEmit=c=>{if(memCb&&S.code===c)memCb()};
 const G=c=>F.doc(F.db,'groups',c);
-mem.$g={missions:{},signups:{},bonuses:{},reports:{},catalog:{},incidents:{},sessions:{}};let gCb=null,AU=null,AUTH=null;
+mem.$g={missions:{},signups:{},bonuses:{},reports:{},catalog:{},incidents:{},sessions:{},config:{},surveyResponses:{}};let gCb=null,AU=null,AUTH=null;
 const deepMerge=(a,b)=>{const o={...a};for(const k in b)o[k]=(o[k]&&typeof o[k]==='object'&&b[k]&&typeof b[k]==='object')?deepMerge(o[k],b[k]):b[k];return o};
 const gstore={
   async put(col,id,data){if(F)return F.setDoc(F.doc(F.db,col,id),data);mem.$g[col][id]=data;gCb&&gCb()},
@@ -63,8 +63,9 @@ function subGlobal(){
     F.onSnapshot(F.collection(F.db,'signups'),q=>set('signups',mp(q)),err);
     if(TRAIL)F.onSnapshot(F.collection(F.db,'catalog'),q=>{S.catalog=mp(q).sort((a,b)=>(a.order??999)-(b.order??999));if(S.view==='admin')renderAdmin()},err);
     if(TRAIL)F.onSnapshot(F.query(F.collection(F.db,'reports'),F.where('t','>=',now()-30*24*H),F.orderBy('t','desc'),F.limit(500)),q=>{S.reports=mp(q);if(S.view==='map')renderTrailMap()},err);
+    F.onSnapshot(F.doc(F.db,'config','survey'),d=>{S.survey=d.exists()?d.data():null;surveyBanner();if(S.code&&!S.mySurvey)loadMySurvey();if(S.view==='admin'&&S.aTab==='survey')renderSurveyAdmin();if(location.hash==='#survey'&&S.code&&S.survey&&!surveyDone()&&!$('#surveySheet'))openSurvey()},err);
     F.onSnapshot(F.doc(F.db,'config','contacts'),d=>{S.contacts=d.exists()&&Array.isArray(d.data().items)?d.data().items:null;if(!$('#sos').hidden)renderSos();if(S.view==='sos')renderSosView()},err);
-  }else{gCb=()=>{const g=mem.$g;S.missions=Object.entries(g.missions).map(([id,v])=>({...v,id}));S.signups=Object.entries(g.signups).map(([id,v])=>({...v,id}));S.bonuses=Object.values(g.bonuses).filter(b=>b.code===S.code);S.reports=Object.entries(g.reports).map(([id,v])=>({...v,id}));S.catalog=Object.entries(g.catalog).map(([id,v])=>({...v,id})).sort((a,b)=>(a.order??999)-(b.order??999));set('missions',S.missions);if(TRAIL&&S.view==='map'&&S.code)renderTrailMap()};gCb()}
+  }else{gCb=()=>{const g=mem.$g;S.missions=Object.entries(g.missions).map(([id,v])=>({...v,id}));S.signups=Object.entries(g.signups).map(([id,v])=>({...v,id}));S.bonuses=Object.values(g.bonuses).filter(b=>b.code===S.code);S.reports=Object.entries(g.reports).map(([id,v])=>({...v,id}));S.survey=g.config.survey||null;surveyBanner();S.catalog=Object.entries(g.catalog).map(([id,v])=>({...v,id})).sort((a,b)=>(a.order??999)-(b.order??999));set('missions',S.missions);if(TRAIL&&S.view==='map'&&S.code)renderTrailMap()};gCb()}
 }
 let bonusUnsub=null;
 function subBonuses(c){
@@ -125,7 +126,7 @@ async function createGroup(){
     {name:'奶茶',features:'淺棕色、短尾巴、胸前白毛',tracker:{id:'T-0187',lat:23.5655,lng:120.4742,offline:true,lastPing:t-5*H},lat:23.5655,lng:120.4742},
     {name:'斑斑',features:'黑白花、腿長、很親人',tracker:null,lat:23.5598,lng:120.4724}
   ];
-  for(const d of demo)await write(()=>store.put(code,'dogs',newId(),{...d,sample:true,createdAt:t,by:S.uid}));
+  if(!TRAIL)for(const d of demo)await write(()=>store.put(code,'dogs',newId(),{...d,sample:true,createdAt:t,by:S.uid}));
   if(!F&&/mockmats/.test(location.search))await store.put(code,'walks','w0',{uid:S.uid,start:t,end:t,dist:2000,xp:0,cans:0,mats:{wood:20,stone:20,seed:20,yarn:20,bone:10,star:5}});
   S.pendingCode=code;ls.set('lr_code',code);
   $('#doneCode').textContent=code;$('#doneName').textContent=team;stStep('stDone');
@@ -145,7 +146,8 @@ async function enter(code,isMember){
   if(!isMember&&!await write(()=>store.put(code,'members',S.uid,{joinedAt:now(),name:S.nick||'隊員'})))return;
   S.code=code;ls.set('lr_code',code);S.tab='map';S.view=null;
   saveMe(code);
-  subscribe(code);subBonuses(code);render();loadMyInc();setTimeout(trkStart,500);
+  subscribe(code);subBonuses(code);render();loadMyInc();setTimeout(trkStart,500);loadMySurvey();
+  if(location.hash==='#survey')setTimeout(()=>{if(surveyCfg()&&!surveyDone())openSurvey()},1500);
   try{const w=JSON.parse(ls.get('lr_walk')||'null');if(w&&w.code===code&&!S.walk&&now()-w.start<6*H){S.walk=w;startWalk(true)}}catch(e){}
 }
 
@@ -224,7 +226,7 @@ function startWalk(resume){
   },e=>{if(e.code===1){stopWalk(true);locHelp(e)}},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
   if(!S.walk.lastMove)S.walk.lastMove=now();
   clearInterval(walkTick);walkTick=setInterval(()=>{if(S.walk&&now()-(S.walk.lastMove||S.walk.start)>IDLE_MS){toast('停下超過 15 分鐘，已自動結束散步',6000);stopWalk();return}renderWalk()},1000);
-  if(!resume)toast('🚶 開始散步！走滿 100 公尺後，回報獎勵 ×2',4000);
+  if(!resume)toast(TRAIL?'🚶 開始散步！路上看到狗狗就拍照回報':'🚶 開始散步！走滿 100 公尺後，回報獎勵 ×2',4000);
   renderWalk();
 }
 async function stopWalk(silent){
@@ -238,14 +240,14 @@ async function stopWalk(silent){
   const xp=Math.min(50,Math.floor(w.dist/100)*2),cans=Math.min(5,Math.floor(w.dist/500));
   const step=Math.max(1,Math.ceil(w.pts.length/300)),path=w.pts.filter((p,i)=>i%step===0||i===w.pts.length-1).map(p=>[+p.lat.toFixed(5),+p.lng.toFixed(5)]);
   const ok=w.code&&await write(()=>store.put(w.code,'walks',w.id,{uid:S.uid,start:w.start,end:now(),dist:Math.round(w.dist),reports:w.reports||0,xp,cans,mats:w.mats||{},path:path.map(([a,b])=>({a,b}))}));
-  if(ok)toast(`🎉 散步完成：${km.toFixed(2)} 公里、${mins} 分鐘，回報 ${w.reports||0} 次。基地 +${xp} 經驗 +${cans} 罐頭${w.mats?'，素材 '+matStr(w.mats):''}`,8000);
+  if(ok)toast(TRAIL?`🎉 散步完成：${km.toFixed(2)} 公里、${mins} 分鐘，回報 ${w.reports||0} 次`:`🎉 散步完成：${km.toFixed(2)} 公里、${mins} 分鐘，回報 ${w.reports||0} 次。基地 +${xp} 經驗 +${cans} 罐頭${w.mats?'，素材 '+matStr(w.mats):''}`,8000);
 }
 const fmtDur=ms=>{const s2=Math.floor(ms/1000),h=Math.floor(s2/3600),m=Math.floor(s2%3600/60),sec=s2%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(sec).padStart(2,'0')};
 function renderWalk(){
   const w=S.walk,box=$('#walkCard'),chip=$('#walkChip');
   if(chip){chip.hidden=!w;if(w)chip.innerHTML=`🚶 ${(w.dist/1000).toFixed(2)} km${walkBoost()?' <b>×2</b>':''}`}
-  if(box)box.innerHTML=!w?`<button class="btn walkbtn" data-act="walkStart">🚶 開始散步</button><span class="small">散步途中拍照回報獎勵 ×2，每走 150 公尺撿一個素材</span>`
-    :`<div class="walkon"><div><b>散步中</b> · ${fmtDur(now()-w.start)} · ${(w.dist/1000).toFixed(2)} 公里 · 回報 ${w.reports||0} 次<div class="small">${walkBoost()?'✨ 現在回報獎勵 ×2':'再走 '+Math.max(0,Math.ceil(WALK_MIN-w.dist))+' 公尺，回報獎勵就會 ×2'}　請保持畫面開啟</div>${w.mats?`<div class="small">撿到：${matStr(w.mats)}</div>`:''}</div><button class="btn sm" data-act="walkStop">結束</button></div>`;
+  if(box)box.innerHTML=!w?`<button class="btn walkbtn" data-act="walkStart">🚶 開始散步</button><span class="small">${TRAIL?'記錄散步路線，途中看到狗狗就拍照回報':'散步途中拍照回報獎勵 ×2，每走 150 公尺撿一個素材'}</span>`
+    :`<div class="walkon"><div><b>散步中</b> · ${fmtDur(now()-w.start)} · ${(w.dist/1000).toFixed(2)} 公里 · 回報 ${w.reports||0} 次<div class="small">${TRAIL?'':walkBoost()?'✨ 現在回報獎勵 ×2':'再走 '+Math.max(0,Math.ceil(WALK_MIN-w.dist))+' 公尺，回報獎勵就會 ×2'}　請保持畫面開啟</div>${!TRAIL&&w.mats?`<div class="small">撿到：${matStr(w.mats)}</div>`:''}</div><button class="btn sm" data-act="walkStop">結束</button></div>`;
   const o=MAPS.map;
   if(o){
     if(o.walkLine){o.walkLine.remove();o.walkLine=null}
@@ -1011,6 +1013,17 @@ function cardsHTML(G){
 }
 function renderBase(){
   if(S.battle||S.bDone)return;
+  if(TRAIL){
+    // 足跡版：拿掉遊戲（小島、吉祥物、素材、守護犬），只留散步、任務／志工活動和隊伍
+    const ip=$('#islandPart');if(ip){ip.innerHTML='';ip.hidden=true}
+    renderWalk();
+    const mine=S.sightings.filter(x=>x.uid===S.uid&&x.valid),ws=myWalkStats(),c=surveyCfg();
+    $('#baseMain').innerHTML=`<div class="stats"><div class="stat"><b>${mine.length}</b><span class="small">我的有效回報</span></div><div class="stat"><b>${S.sightings.filter(x=>x.valid).length}</b><span class="small">全隊回報</span></div><div class="stat"><b>${ws.km.toFixed(1)}</b><span class="small">本週散步公里</span></div></div>
+    ${c&&c.active?`<div class="card svbanner"><div><b>📝 ${esc(c.title)}</b><div class="small">${surveyDone()?'已填寫，謝謝你！':'大約 2～3 分鐘'}</div></div>${surveyDone()?'':'<button class="btn sm co" data-act="surveyOpen">填寫</button>'}</div>`:''}
+    ${missionBoard()}
+    <div id="teamPart"></div>`;
+    renderTeam();return;
+  }
   const G=gameState(),g=S.group||{},next=stageInfo(G.cleared+1);
   renderIsland();renderWalk();
   $('#baseMain').innerHTML=`<div class="pet" style="grid-template-columns:120px minmax(0,1fr);display:grid;align-items:center;padding:12px 14px;gap:10px;text-align:start"><div>${petSVG(G.stage,2,(S.layout||{}).wear)}</div>
@@ -1115,12 +1128,21 @@ async function loadAdmin(){
 const name=id=>id===S.uid?'你':(S.names[id]||'使用者 '+String(id).slice(-4));
 function adminPoints(){
   const pts=[];
+  if(TRAIL){
+    // 足跡版：列出狗狗圖鑑裡的狗，位置用「最後一次被辨識到的有效回報」；示範狗不列
+    const all=S.A.groups.flatMap(g=>g.sightings.map(x=>({...x,g})));
+    for(const d of (S.catalog||[])){
+      const ss=all.filter(x=>x.dogId===d.id&&x.valid&&x.lat!=null).sort((a,b)=>b.t-a.t),x=ss[0];
+      if(x)pts.push({lat:+x.lat,lng:+x.lng,t:x.t,src:'photo',dog:{...d,features:d.looks},key:'cat:'+d.id,g:x.g,n:ss.length,thumbs:ss.filter(y=>y.thumb).slice(0,8).map(y=>y.thumb)});
+    }
+    return pts;
+  }
   for(const g of S.A.groups)for(const d of g.dogs){const p=dogPos(d,g.sightings);if(p)pts.push({...p,dog:d,key:g.code+':'+d.id,g})}
   return pts;
 }
 function renderAdmin(){
   document.querySelectorAll('#atabs button').forEach(b=>b.classList.toggle('on',b.dataset.at===S.aTab));
-  for(const k of ['reports','incidents','map','usage','missions','sos','classify','catalog'])$('#a-'+k).hidden=k!==S.aTab;
+  for(const k of ['reports','incidents','survey','map','usage','missions','sos','classify','catalog'])$('#a-'+k).hidden=k!==S.aTab;
   if(S.aTab==='classify'&&S.A)renderClassify();
   if(S.aTab==='sos'&&!document.activeElement.closest('#sosEdit'))renderSosEdit();
   $('#mEvOnly').hidden=$('#mKind').value!=='event';$('#mPhOnly').hidden=$('#mKind').value==='event';
@@ -1131,12 +1153,14 @@ function renderAdmin(){
   if(S.aTab==='usage')renderUsage();
   if(S.aTab==='reports')renderReports();
   if(S.aTab==='catalog')renderCatalog();
+  if(S.aTab==='survey')renderSurveyAdmin();
   if(S.aTab==='incidents'){renderIncidents();if(!S.incAll)loadIncidents()}
 }
 function renderAdminMap(){
   const heat=TRAIL?trailPts(S.A.groups.flatMap(g=>g.sightings.map(x=>({...x,gcode:g.code}))),true):null;
   const pts=adminPoints().sort((a,b)=>a.t-b.t);
   if(heat)drawTrail($('#amap'),heat);else drawMap($('#amap'),pts,false);
+  $('#aDogsH').textContent=TRAIL?`圖鑑狗狗最後出沒（${pts.length} 隻）`:'全部動物';
   $('#aDogs').innerHTML=pts.length?pts.map(p=>{const old=p.src!=='tracker'&&now()-p.t>24*H,c=p.src==='tracker'?'var(--sky)':old?'var(--off)':'var(--co)';
     return `<button class="card dog ${S.aSel===p.key?'sel':''}" data-asel="${esc(p.key)}"><span class="av" style="background:${c}">${esc((p.dog.name||'?').slice(0,1))}</span><span class="t"><span class="n">${esc(p.dog.name)}</span><span class="tag">${esc(p.g.info.teamName||p.g.code)}</span>${old?'<span class="tag bad">需要有人去看看</span>':''}<br><span class="small">${esc(srcText(p))}</span></span></button>`}).join(''):'<div class="card small">目前沒有任何狗狗資料。</div>';
   const p=pts.find(x=>x.key===S.aSel);
@@ -1144,7 +1168,7 @@ function renderAdminMap(){
   $('#aDetail').innerHTML=rangeChips+(p?`<div class="card"><div class="row"><h3 style="font-size:22px">${esc(p.dog.name)}</h3><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">在 Google 地圖開啟</a></div>
     <div>${esc(srcText(p))} · 隊伍：${esc(p.g.info.teamName||'')}（${esc(p.g.code)}）</div>${p.dog.features?`<div class="small">特徵：${esc(p.dog.features)}</div>`:''}
     <div class="small">座標 ${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}${p.dog.tracker?' · 定位器 '+esc(p.dog.tracker.id)+(p.tr&&p.tr.online?' 在線':' 斷線'):''}</div>
-    <div class="thumbs">${p.g.sightings.filter(s=>s.valid&&s.dogId===p.dog.id&&s.thumb).slice(0,8).map(s=>`<img src="${esc(s.thumb)}" alt="">`).join('')}</div></div>`:'');
+    <div class="thumbs">${(p.thumbs?p.thumbs.map(t=>({thumb:t})):p.g.sightings.filter(s=>s.valid&&s.dogId===p.dog.id&&s.thumb).slice(0,8)).map(s=>`<img src="${esc(s.thumb)}" alt="">`).join('')}</div></div>`:'');
 }
 function renderUsage(){
   const wk=now()-7*24*H,G=S.A.groups,users={};
@@ -1209,6 +1233,125 @@ async function confirmDel(btn,label,fn){
   const timer=setTimeout(()=>toast('刪除花比較久，請確認網路連線…',20000),15000);
   try{await fn(m=>{btn.textContent=m});clearTimeout(timer);toast('✅ 已刪除'+label);loadAdmin()}
   catch(e){clearTimeout(timer);console.error(e);btn.disabled=false;btn.textContent='刪除失敗，再試一次';toast('刪除失敗：'+((e&&(e.code||e.message))||'未知錯誤'),10000)}
+}
+/* ---------- 後測問卷：管理員在後台開啟，所有玩家打開 App 時會看到；結果可匯出 CSV ---------- */
+const SURVEY_DEFAULT={id:'post1',active:false,title:'浪浪雷達使用後問卷',intro:'謝謝你這段時間幫忙記錄校園狗狗！花 2～3 分鐘告訴我們你的使用感受，資料只用於改善 App 與研究。',
+  questions:[
+    {id:'q1',type:'scale',text:'整體來說，你對浪浪雷達滿意嗎？',lo:'非常不滿意',hi:'非常滿意',req:true},
+    {id:'q2',type:'scale',text:'浪浪雷達用起來容易嗎？',lo:'非常困難',hi:'非常容易',req:true},
+    {id:'q3',type:'multi',text:'你比較常用哪些功能？（可複選）',opts:['拍照回報','看狗狗足跡地圖','所有人的回報列表','離最近的狗狗','散步','狗狗通報','緊急電話']},
+    {id:'q4',type:'single',text:'你大概多久打開一次？',opts:['幾乎每天','一週幾次','一週一次','很少打開'],req:true},
+    {id:'q5',type:'scale',text:'用了之後，你比較會注意校園裡的狗狗嗎？',lo:'完全沒有',hi:'明顯更注意'},
+    {id:'q6',type:'scale',text:'你會推薦朋友使用嗎？',lo:'一定不會',hi:'一定會'},
+    {id:'q7',type:'text',text:'使用時最麻煩、最卡的地方是什麼？'},
+    {id:'q8',type:'text',text:'你希望浪浪雷達增加或改變什麼？'},
+    {id:'q9',type:'single',text:'願意接受 20～30 分鐘的訪談，分享更多使用經驗嗎？',opts:['願意','不願意'],req:true},
+    {id:'q10',type:'text',text:'願意訪談的話，請留下聯絡方式（LINE ID、電話或 Email）',showIf:{q:'q9',v:'願意'}}
+  ]};
+function surveyCfg(){return S.survey&&S.survey.questions?S.survey:null}
+function surveyDone(){const c=surveyCfg();return !!(c&&(ls.get('lr_survey_'+c.id)||(S.mySurvey&&S.mySurvey.sid===c.id)))}
+function surveyBanner(){
+  const c=surveyCfg(),box=$('#surveyBanner');if(!box)return;
+  const show=!!(c&&c.active&&S.code&&!S.admin&&!surveyDone()&&ls.get('lr_survey_skip')!==c.id);
+  box.hidden=!show;if(show)box.innerHTML=`<div><b>📝 ${esc(c.title)}</b><div class="small">大約 2～3 分鐘，幫我們把浪浪雷達做得更好</div></div><div style="display:flex;gap:6px"><button class="btn sm co" data-act="surveyOpen">填寫</button><button class="btn sm ghost" data-act="surveySkip">稍後</button></div>`;
+}
+async function loadMySurvey(){
+  const c=surveyCfg();if(!c||!F||!S.uid)return;
+  try{const d=await F.getDoc(F.doc(F.db,'surveyResponses',c.id+'_'+S.uid));if(d.exists()){S.mySurvey={sid:c.id,...d.data()};ls.set('lr_survey_'+c.id,'1')}}catch(e){}
+  surveyBanner();
+}
+function surveyQHTML(q,ans){
+  const v=ans[q.id],req=q.req?' <span style="color:#d33">*</span>':'';
+  let body='';
+  if(q.type==='scale')body=`<div class="sv-scale">${[1,2,3,4,5].map(n=>`<label><input type="radio" name="${q.id}" value="${n}" ${String(v)===String(n)?'checked':''}><span>${n}</span></label>`).join('')}</div><div class="sv-ends small"><span>${esc(q.lo||'')}</span><span>${esc(q.hi||'')}</span></div>`;
+  else if(q.type==='single')body=`<div class="incchips">${(q.opts||[]).map(o=>`<label class="chip"><input type="radio" name="${q.id}" value="${esc(o)}" ${v===o?'checked':''}>${esc(o)}</label>`).join('')}</div>`;
+  else if(q.type==='multi')body=`<div class="incchips">${(q.opts||[]).map(o=>`<label class="chip"><input type="checkbox" name="${q.id}" value="${esc(o)}" ${(v||[]).includes(o)?'checked':''}>${esc(o)}</label>`).join('')}</div>`;
+  else body=`<textarea name="${q.id}" rows="3" maxlength="600">${esc(v||'')}</textarea>`;
+  return `<div class="sv-q" data-q="${q.id}" ${q.showIf?`data-showif="${esc(q.showIf.q)}|${esc(q.showIf.v)}"`:''}><div class="sv-t">${esc(q.text)}${req}</div>${body}</div>`;
+}
+function surveyCollect(b,c){
+  const ans={};for(const q of c.questions){
+    if(q.type==='multi')ans[q.id]=[...b.querySelectorAll(`[name="${q.id}"]:checked`)].map(x=>x.value);
+    else if(q.type==='text'){const t=b.querySelector(`[name="${q.id}"]`);ans[q.id]=t?t.value.trim().slice(0,600):''}
+    else{const x=b.querySelector(`[name="${q.id}"]:checked`);ans[q.id]=x?(q.type==='scale'?+x.value:x.value):null}}
+  return ans;
+}
+function surveyVisible(q,ans){return !q.showIf||ans[q.showIf.q]===q.showIf.v}
+function openSurvey(){
+  const c=surveyCfg();if(!c){toast('目前沒有問卷');return}
+  if(surveyDone()){toast('你已經填過這份問卷了，謝謝你！ 🙏');return}
+  const b=document.createElement('div');b.className='sheet';b.id='surveySheet';
+  b.innerHTML=`<div class="sheetbox svform"><button class="sheetx" data-act="surveyClose" aria-label="關閉">✕</button><h3 style="font-size:20px;margin:0 0 4px">📝 ${esc(c.title)}</h3><div class="small">${esc(c.intro||'')}</div>
+  ${c.questions.map(q=>surveyQHTML(q,{})).join('')}<div class="small" style="margin-top:8px">你的回答只有管理員看得到。</div>
+  <button class="btn co" style="width:100%;margin-top:12px" data-act="surveySend">送出問卷</button></div>`;
+  const upd=()=>{const a=surveyCollect(b,c);b.querySelectorAll('[data-showif]').forEach(el=>{const [qq,vv]=el.dataset.showif.split('|');el.hidden=a[qq]!==vv})};
+  b.addEventListener('change',upd);b.addEventListener('click',e=>{if(e.target===b)b.remove()});document.body.append(b);upd();
+}
+async function sendSurvey(btn){
+  const c=surveyCfg(),b=$('#surveySheet');if(!c||!b)return;
+  const ans=surveyCollect(b,c);
+  const miss=c.questions.find(q=>q.req&&surveyVisible(q,ans)&&(ans[q.id]==null||ans[q.id]===''||(Array.isArray(ans[q.id])&&!ans[q.id].length)));
+  if(miss){toast('還有必填題沒回答：'+miss.text.slice(0,20));const el=b.querySelector(`[data-q="${miss.id}"]`);if(el)el.scrollIntoView({behavior:'smooth',block:'center'});return}
+  for(const q of c.questions)if(!surveyVisible(q,ans))delete ans[q.id];
+  btn.disabled=true;btn.textContent='送出中…';
+  const doc={sid:c.id,uid:S.uid,code:S.code||null,nick:S.nick||'',answers:ans,t:now(),plat:IN_APP?'app':(STANDALONE?'pwa':'web'),trail:TRAIL};
+  if(await write(()=>gstore.put('surveyResponses',c.id+'_'+S.uid,doc))){S.mySurvey=doc;ls.set('lr_survey_'+c.id,'1');b.remove();surveyBanner();trkAct('survey');toast('謝謝你填問卷！ 🐾',5000)}
+  else{btn.disabled=false;btn.textContent='送出問卷'}
+}
+// 後台：問卷設定與結果
+async function loadSurveyResults(){
+  const c=surveyCfg()||SURVEY_DEFAULT;
+  try{S.svRes=F?(await F.getDocs(F.query(F.collection(F.db,'surveyResponses'),F.where('sid','==',c.id)))).docs.map(d=>d.data()):Object.values(mem.$g.surveyResponses||{}).filter(x=>x.sid===c.id)}catch(e){console.warn('survey',e);S.svRes=[]}
+  if(S.aTab==='survey')renderSurveyAdmin();
+}
+function renderSurveyAdmin(){
+  const c=surveyCfg()||SURVEY_DEFAULT,R=S.svRes;
+  if(!R){$('#a-survey').innerHTML='<div class="card small">讀取問卷結果中…</div>';setTimeout(loadSurveyResults,0);return}
+  const sum=q=>{const vals=R.map(r=>r.answers&&r.answers[q.id]).filter(v=>v!=null&&v!==''&&!(Array.isArray(v)&&!v.length));
+    if(q.type==='scale'){const n=vals.length,avg=n?vals.reduce((a,b)=>a+(+b),0)/n:0;return `<div class="small">${n} 人回答 · 平均 <b>${avg.toFixed(2)}</b> / 5</div>${[1,2,3,4,5].map(k=>{const m=vals.filter(v=>+v===k).length;return `<div class="svbar"><span>${k}</span><i style="width:${n?m/n*100:0}%"></i><span>${m}</span></div>`}).join('')}`}
+    if(q.type==='single'||q.type==='multi'){const flat=vals.flat(),n=R.length;return `<div class="small">${vals.length} 人回答</div>${(q.opts||[]).map(o=>{const m=flat.filter(v=>v===o).length;return `<div class="svbar"><span>${esc(o)}</span><i style="width:${n?m/n*100:0}%"></i><span>${m}</span></div>`}).join('')}`}
+    return `<div class="small">${vals.length} 則</div>${vals.slice(0,40).map(v=>`<div class="svtext">${esc(v)}</div>`).join('')}`};
+  const vol=R.filter(r=>r.answers&&r.answers.q9==='願意');
+  $('#a-survey').innerHTML=`<div class="card"><div class="row"><h3 style="font-size:20px;margin:0">後測問卷</h3><span class="tag" style="background:${c.active?'#22a06b':'#9aa1a8'};color:#fff">${c.active?'開放填寫中':'未開放'}</span></div>
+   <div class="small" style="margin:6px 0">開放後，所有玩家打開 App 都會在相機上方看到「📝 填寫問卷」。也可以把這個網址傳到 LINE 群組，點開會直接跳出問卷：<br><b>stray-radar.github.io/trail/#survey</b></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm ${c.active?'ghost':'co'}" data-act="svToggle">${c.active?'暫停問卷':'開放問卷給所有人'}</button><button class="btn sm ghost" data-act="svEdit">編輯題目</button><button class="btn sm ghost" data-act="svCsv" ${R.length?'':'disabled'}>⬇️ 下載 CSV（含使用紀錄）</button><button class="btn sm ghost" data-act="svReload">重新整理</button></div>
+   <div class="kpis" style="margin-top:10px"><div class="stat"><b>${R.length}</b><span class="small">份回覆</span></div><div class="stat"><b>${vol.length}</b><span class="small">願意受訪</span></div></div></div>
+   ${vol.length?`<h2>願意受訪的人</h2><div class="card">${vol.map(r=>`<div class="feed"><div style="flex:1"><b>${esc(r.nick||name(r.uid))}</b> <span class="small">隊伍 ${esc(r.code||'')} · ${esc(fmtShot(r.t))}</span><div>☎️ ${esc(r.answers.q10||'（沒有留聯絡方式）')}</div></div></div>`).join('')}</div>`:''}
+   <h2>各題結果</h2>${c.questions.map(q=>`<div class="card"><b>${esc(q.text)}</b>${sum(q)}</div>`).join('')}`;
+}
+function surveyCSV(){
+  const c=surveyCfg()||SURVEY_DEFAULT,R=S.svRes||[],U={};
+  for(const x of (S.sess||[]).filter(x=>!x.admin)){const u=U[x.uid]||(U[x.uid]={opens:0,dur:0,sub:0,map:0,rep:0});u.opens++;u.dur+=x.dur||0;u.sub+=(x.acts||{}).submit||0;u.map+=((x.secs||{}).map||0)+((x.secs||{}).list||0);u.rep+=(x.secs||{}).report||0}
+  const repN=uid=>S.A?S.A.groups.reduce((a,g)=>a+g.sightings.filter(s=>s.uid===uid).length,0):'';
+  const head=['使用者代號','暱稱','隊伍','填答時間','裝置',...c.questions.map(q=>q.text),'打開次數(30天)','總停留秒數(30天)','看地圖秒數','回報畫面秒數','回報總數'];
+  const cell=v=>{v=Array.isArray(v)?v.join('、'):(v==null?'':String(v));return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const rows=R.map(r=>{const u=U[r.uid]||{};return [r.uid,r.nick||'',r.code||'',new Date(r.t).toLocaleString('zh-TW'),r.plat||'',...c.questions.map(q=>(r.answers||{})[q.id]),u.opens||0,u.dur||0,u.map||0,u.rep||0,repN(r.uid)].map(cell).join(',')});
+  const blob=new Blob(['\ufeff'+[head.map(cell).join(','),...rows].join('\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`浪浪雷達問卷_${new Date().toISOString().slice(0,10)}.csv`;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+}
+function surveyEdit(){
+  const c=JSON.parse(JSON.stringify(surveyCfg()||SURVEY_DEFAULT));
+  const b=document.createElement('div');b.className='sheet';b.id='svEditSheet';
+  const TY={scale:'1～5 分量表',single:'單選',multi:'複選',text:'簡答'};
+  const qrow=(q,i)=>`<div class="card sv-ed" data-i="${i}"><div style="display:flex;gap:6px"><select data-k="type">${Object.entries(TY).map(([k,l])=>`<option value="${k}" ${q.type===k?'selected':''}>${l}</option>`).join('')}</select><label class="small"><input type="checkbox" data-k="req" ${q.req?'checked':''}> 必填</label><button class="btn sm ghost" data-act="svDelQ" style="margin-left:auto">刪除</button></div>
+    <input data-k="text" value="${esc(q.text)}" placeholder="題目" style="width:100%;margin-top:6px">
+    <textarea data-k="opts" rows="3" placeholder="選項（一行一個，單選／複選才需要）" style="width:100%;margin-top:6px">${esc((q.opts||[]).join('\n'))}</textarea></div>`;
+  const draw=()=>{b.innerHTML=`<div class="sheetbox svform"><button class="sheetx" aria-label="關閉" data-act="svEditClose">✕</button><h3 style="margin:0 0 6px">編輯問卷</h3>
+    <label class="f">標題</label><input id="svTitle" value="${esc(c.title)}" style="width:100%"><label class="f">說明</label><textarea id="svIntro" rows="2" style="width:100%">${esc(c.intro)}</textarea>
+    <div class="small" style="margin:6px 0">⚠️ 已經有人填答後改題目，舊答案仍會保留；要做全新的一輪問卷，請按「另開新的一輪」。</div>
+    ${c.questions.map(qrow).join('')}<button class="btn sm ghost" data-act="svAddQ">＋ 新增題目</button>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn co" style="flex:1" data-act="svSave">儲存</button><button class="btn ghost" data-act="svNewRound">另開新的一輪</button></div></div>`};
+  const pull=()=>{c.title=$('#svTitle').value.trim()||c.title;c.intro=$('#svIntro').value.trim();b.querySelectorAll('.sv-ed').forEach(el=>{const q=c.questions[+el.dataset.i];q.type=el.querySelector('[data-k=type]').value;q.req=el.querySelector('[data-k=req]').checked;q.text=el.querySelector('[data-k=text]').value.trim();q.opts=el.querySelector('[data-k=opts]').value.split('\n').map(x=>x.trim()).filter(Boolean)})};
+  b.addEventListener('click',async e=>{const t=e.target.closest('[data-act]');if(!t)return;const a=t.dataset.act;e.stopPropagation();
+    if(a==='svEditClose'){b.remove();return}
+    pull();
+    if(a==='svDelQ'){c.questions.splice(+t.closest('.sv-ed').dataset.i,1);draw()}
+    if(a==='svAddQ'){c.questions.push({id:'q'+Date.now().toString(36),type:'text',text:'新題目'});draw()}
+    if(a==='svNewRound'){if(!confirm('另開新的一輪後，所有人都可以再填一次（舊的回覆會保留在舊的一輪）。確定嗎？'))return;c.id='r'+Date.now().toString(36);a2()}
+    if(a==='svSave')a2();
+    async function a2(){c.questions=c.questions.filter(q=>q.text);if(await write(()=>gstore.put('config','survey',{...c,t:now()}))){S.survey=c;S.svRes=null;b.remove();toast('問卷已儲存');renderSurveyAdmin()}}
+  });
+  draw();document.body.append(b);
 }
 /* ---------- 使用紀錄：打開多久、在看地圖還是在回報（不記位置） ---------- */
 const TRK={id:null,start:0,last:0,secs:{},acts:{},dirty:false,hiddenAt:0,timer:null};
@@ -1677,6 +1820,7 @@ function render(){
   if(v==='admin')renderAdmin();
   if(v==='map')renderRecent();
   setTimeout(syncCam,0);
+  setTimeout(surveyBanner,0);
 }
 document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-tab]');if(t){if(S.battle)stopBattle();S.bDone=false;S.tab=t.dataset.tab;if(S.pick){S.pick=false;$('#mapfig').classList.remove('pick')}render();return}
@@ -1713,6 +1857,14 @@ document.addEventListener('click',async e=>{
   if(act==='join')joinGroup();
   if(act==='submit')submit();
   if(act==='shoot'){shoot();return}
+  if(act==='surveyOpen'){openSurvey();return}
+  if(act==='surveySkip'){const c=surveyCfg();if(c)ls.set('lr_survey_skip',c.id);surveyBanner();toast('之後可以在基地找到問卷');return}
+  if(act==='surveyClose'){const b=$('#surveySheet');if(b)b.remove();return}
+  if(act==='surveySend'){sendSurvey(a);return}
+  if(S.isAdmin&&act==='svToggle'){const c={...(surveyCfg()||SURVEY_DEFAULT)};c.active=!c.active;write(()=>gstore.put('config','survey',{...c,t:now()})).then(ok=>{if(ok){S.survey=c;renderSurveyAdmin();toast(c.active?'問卷已開放，所有人打開 App 都會看到':'問卷已暫停')}});return}
+  if(S.isAdmin&&act==='svEdit'){surveyEdit();return}
+  if(S.isAdmin&&act==='svReload'){S.svRes=null;renderSurveyAdmin();return}
+  if(S.isAdmin&&act==='svCsv'){(async()=>{if(!S.sess)await loadSessions();if(!S.A)await loadAdmin();surveyCSV()})();return}
   if(act==='zoomTog'){setZoom(ZM.z<1.9?2:ZM.z<4.9&&ZM.max>=5?5:1);return}
   if(act==='linkMake'){linkMake();return}
   if(act==='linkUse'){linkUse();return}
