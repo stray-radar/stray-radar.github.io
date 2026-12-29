@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=73;
+const APP_VER=74;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -1237,20 +1237,23 @@ async function confirmDel(btn,label,fn){
   catch(e){clearTimeout(timer);console.error(e);btn.disabled=false;btn.textContent='刪除失敗，再試一次';toast('刪除失敗：'+((e&&(e.code||e.message))||'未知錯誤'),10000)}
 }
 /* ---------- 後測問卷：管理員在後台開啟，所有玩家打開 App 時會看到；結果可匯出 CSV ---------- */
-const SURVEY_DEFAULT={id:'post1',active:false,title:'浪浪雷達使用後問卷',intro:'謝謝你這段時間幫忙記錄校園狗狗！花 2～3 分鐘告訴我們你的使用感受，資料只用於改善 App 與研究。',
+const SURVEY_DEFAULT={id:'post2',active:false,title:'浪浪雷達使用後問卷',intro:'謝謝你這段時間幫忙記錄校園狗狗！花 2～3 分鐘告訴我們你的使用感受，資料只用於改善 App 與研究。',
   questions:[
-    {id:'q1',type:'scale',text:'整體來說，你對浪浪雷達滿意嗎？',lo:'非常不滿意',hi:'非常滿意',req:true},
-    {id:'q2',type:'scale',text:'浪浪雷達用起來容易嗎？',lo:'非常困難',hi:'非常容易',req:true},
-    {id:'q3',type:'multi',text:'你比較常用哪些功能？（可複選）',opts:['拍照回報','看狗狗足跡地圖','所有人的回報列表','離最近的狗狗','散步','狗狗通報','緊急電話']},
-    {id:'q4',type:'single',text:'你大概多久打開一次？',opts:['幾乎每天','一週幾次','一週一次','很少打開'],req:true},
-    {id:'q5',type:'scale',text:'用了之後，你比較會注意校園裡的狗狗嗎？',lo:'完全沒有',hi:'明顯更注意'},
-    {id:'q6',type:'scale',text:'你會推薦朋友使用嗎？',lo:'一定不會',hi:'一定會'},
-    {id:'q7',type:'text',text:'使用時最麻煩、最卡的地方是什麼？'},
-    {id:'q8',type:'text',text:'你希望浪浪雷達增加或改變什麼？'},
+    {id:'q1',type:'single',text:'你有成功因為這個應用程式避開狗狗嗎？',opts:['有，好幾次','有，一兩次','沒有','沒遇過需要避開的情況'],req:true},
+    {id:'q2',type:'scale',text:'你在規劃路線前打開應用程式的意願多高？',lo:'非常低',hi:'非常高',req:true},
+    {id:'q3',type:'single',text:'你的回報頻率',opts:['幾乎每天','一週幾次','一週一次','很少','沒有回報過'],req:true},
+    {id:'q4',type:'single',text:'你對這個應用程式的使用頻率',opts:['幾乎每天','一週幾次','一週一次','很少打開'],req:true},
+    {id:'q5',type:'multi',text:'你比較常使用哪些功能？（可複選）',opts:['拍照回報','看狗狗足跡地圖','所有人的回報列表','離最近的狗狗','散步','狗狗通報','緊急電話']},
+    {id:'q6',type:'text',text:'使用時最麻煩、最卡的地方是什麼？'},
+    {id:'q7',type:'text',text:'你希望浪浪雷達增加或改變什麼？'},
     {id:'q9',type:'single',text:'願意接受 20～30 分鐘的訪談，分享更多使用經驗嗎？',opts:['願意','不願意'],req:true},
     {id:'q10',type:'text',text:'願意訪談的話，請留下聯絡方式（LINE ID、電話或 Email）',showIf:{q:'q9',v:'願意'}}
   ]};
-function surveyCfg(){return S.survey&&S.survey.questions?S.survey:null}
+function surveyCfg(){
+  const c=S.survey&&S.survey.questions?S.survey:null;
+  // 舊版預設題目（post1）還沒改過的話，自動換成新題目
+  if(c&&c.id==='post1'&&c.questions[0]&&c.questions[0].text==='整體來說，你對浪浪雷達滿意嗎？'){const n={...c,id:'post2',questions:SURVEY_DEFAULT.questions};S.survey=n;if(S.isAdmin&&F)write(()=>gstore.put('config','survey',{...n,t:now()}));return n}
+  return c}
 function surveyDone(){const c=surveyCfg();return !!(c&&(ls.get('lr_survey_'+c.id)||(S.mySurvey&&S.mySurvey.sid===c.id)))}
 function surveyBanner(){
   const c=surveyCfg(),box=$('#surveyBanner');if(!box)return;
