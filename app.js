@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=66;
+const APP_VER=67;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -1077,7 +1077,7 @@ function renderTeam(){
   ($('#teamPart')||{}).innerHTML=`<div class="card teamcard">
     <div class="row"><div><div class="small">我的隊伍</div><b style="font-size:17px">${esc((S.group||{}).teamName||'我的隊伍')}</b></div><span class="chip">代碼 <b>${esc(S.code)}</b></span></div>
     <div class="mchips">${S.members.map(m=>`<span class="mchip">${esc(who(m.id))}</span>`).join('')}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="copy">分享邀請</button>${IN_APP?'':'<button class="btn sm ghost" data-act="linkMake">📱 把進度帶到手機 App</button>'}${u&&u.isAnonymous?'<button class="btn sm ghost" data-act="bind">綁定 Google 保存進度</button>':''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="copy">分享邀請</button>${IN_APP||STANDALONE?'':'<button class="btn sm ghost" data-act="linkMake">📱 把進度帶到手機 App</button>'}${u&&u.isAnonymous?'<button class="btn sm ghost" data-act="bind">綁定 Google 保存進度</button>':''}</div>
     ${S.mode==='demo'?'<div class="banner" style="margin-top:8px">示範模式：資料只存在這個畫面。</div>':''}
     <details class="tmore"><summary class="small">更多</summary>
       ${u&&!u.isAnonymous?`<div class="small" style="margin:6px 0">已綁定 Google：${esc(u.email||'')}</div>`:''}
@@ -1571,6 +1571,9 @@ function authErrBox(e,act){
 }
 // 在 Android App 裡（WebView）Google 不允許登入，跳去瀏覽器會出現「The requested action is invalid」
 const IN_APP=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())||/; wv\)/.test(navigator.userAgent);
+// Android App 和 iPhone「加入主畫面」的 App 都和瀏覽器分開存資料，要顯示「輸入連結碼」
+let STANDALONE=false;try{STANDALONE=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch{}
+if(IN_APP||STANDALONE)document.documentElement.classList.add('inapp');
 function inAppLoginNotice(next){
   const b=document.createElement('div');b.className='sheet';
   b.innerHTML=`<div class="sheetbox"><button class="sheetx" aria-label="關閉">✕</button><h3 style="font-size:20px;margin:0 0 8px">App 裡不能用 Google 登入</h3>
