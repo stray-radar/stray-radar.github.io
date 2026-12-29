@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=72;
+const APP_VER=73;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -1303,6 +1303,7 @@ async function sendSurvey(btn){
 // 後台：問卷設定與結果
 async function loadSurveyResults(){
   const c=surveyCfg()||SURVEY_DEFAULT;
+  if(F)try{const d=await F.getDoc(F.doc(F.db,'config','surveyMail'));S.svMail=d.exists()?d.data():null}catch(e){}
   try{S.svRes=F?(await F.getDocs(F.query(F.collection(F.db,'surveyResponses'),F.where('sid','==',c.id)))).docs.map(d=>d.data()):Object.values(mem.$g.surveyResponses||{}).filter(x=>x.sid===c.id)}catch(e){console.warn('survey',e);S.svRes=[]}
   if(S.aTab==='survey')renderSurveyAdmin();
 }
@@ -1317,6 +1318,8 @@ function renderSurveyAdmin(){
   $('#a-survey').innerHTML=`<div class="card"><div class="row"><h3 style="font-size:20px;margin:0">後測問卷</h3><span class="tag" style="background:${c.active?'#22a06b':'#9aa1a8'};color:#fff">${c.active?'開放填寫中':'未開放'}</span></div>
    <div class="small" style="margin:6px 0">開放後，所有玩家打開 App 都會在相機上方看到「📝 填寫問卷」。也可以把這個網址傳到 LINE 群組，點開會直接跳出問卷：<br><b>stray-radar.github.io/trail/#survey</b></div>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm ${c.active?'ghost':'co'}" data-act="svToggle">${c.active?'暫停問卷':'開放問卷給所有人'}</button><button class="btn sm ghost" data-act="svEdit">編輯題目</button><button class="btn sm ghost" data-act="svCsv" ${R.length?'':'disabled'}>⬇️ 下載 CSV（含使用紀錄）</button><button class="btn sm ghost" data-act="svReload">重新整理</button></div>
+   <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" data-act="svMail" ${c.mail===false?'':'checked'}> 開放時自動寄 Gmail 通知給用 Google 登入過的人（每 15 分鐘檢查一次，同一個人只寄一次，已填過的不寄）</label>
+   ${S.svMail&&S.svMail.sid===c.id?`<div class="small">📧 已寄出 ${S.svMail.ok||0} 封${S.svMail.fail?`、失敗 ${S.svMail.fail} 封`:''} · 最後一次 ${esc(fmtShot(S.svMail.last))}</div>`:(c.active&&c.mail!==false?'<div class="small">📧 等待寄信（開放後 15 分鐘內）</div>':'')}
    <div class="kpis" style="margin-top:10px"><div class="stat"><b>${R.length}</b><span class="small">份回覆</span></div><div class="stat"><b>${vol.length}</b><span class="small">願意受訪</span></div></div></div>
    ${vol.length?`<h2>願意受訪的人</h2><div class="card">${vol.map(r=>`<div class="feed"><div style="flex:1"><b>${esc(r.nick||name(r.uid))}</b> <span class="small">隊伍 ${esc(r.code||'')} · ${esc(fmtShot(r.t))}</span><div>☎️ ${esc(r.answers.q10||'（沒有留聯絡方式）')}</div></div></div>`).join('')}</div>`:''}
    <h2>各題結果</h2>${c.questions.map(q=>`<div class="card"><b>${esc(q.text)}</b>${sum(q)}</div>`).join('')}`;
@@ -1864,7 +1867,8 @@ document.addEventListener('click',async e=>{
   if(act==='surveySkip'){const c=surveyCfg();if(c)ls.set('lr_survey_skip',c.id);surveyBanner();toast('之後可以在基地找到問卷');return}
   if(act==='surveyClose'){const b=$('#surveySheet');if(b)b.remove();return}
   if(act==='surveySend'){sendSurvey(a);return}
-  if(S.isAdmin&&act==='svToggle'){const c={...(surveyCfg()||SURVEY_DEFAULT)};c.active=!c.active;write(()=>gstore.put('config','survey',{...c,t:now()})).then(ok=>{if(ok){S.survey=c;renderSurveyAdmin();toast(c.active?'問卷已開放，所有人打開 App 都會看到':'問卷已暫停')}});return}
+  if(S.isAdmin&&act==='svToggle'){const c={...(surveyCfg()||SURVEY_DEFAULT)};c.active=!c.active;write(()=>gstore.put('config','survey',{...c,t:now()})).then(ok=>{if(ok){S.survey=c;renderSurveyAdmin();toast(c.active?(c.mail===false?'問卷已開放，所有人打開 App 都會看到':'問卷已開放，15 分鐘內會寄 Gmail 通知'):'問卷已暫停',5000)}});return}
+  if(S.isAdmin&&act==='svMail'){const c={...(surveyCfg()||SURVEY_DEFAULT),mail:a.checked};write(()=>gstore.put('config','survey',{...c,t:now()})).then(ok=>{if(ok){S.survey=c;renderSurveyAdmin()}});return}
   if(S.isAdmin&&act==='svEdit'){surveyEdit();return}
   if(S.isAdmin&&act==='svReload'){S.svRes=null;renderSurveyAdmin();return}
   if(S.isAdmin&&act==='svCsv'){(async()=>{if(!S.sess)await loadSessions();if(!S.A)await loadAdmin();surveyCSV()})();return}
