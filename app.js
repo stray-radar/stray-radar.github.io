@@ -7,7 +7,7 @@ const now=()=>Date.now();
 const H=3.6e6;
 const ago=t=>{if(!t)return '—';const m=Math.round((now()-t)/6e4);if(m<1)return '剛剛';if(m<60)return m+' 分鐘前';const h=Math.round(m/60);if(h<48)return h+' 小時前';return Math.round(h/24)+' 天前'};
 const hashNum=s=>{let h=7;for(const c of String(s))h=(h*31+c.charCodeAt(0))%100003;return h/100003*6.283};
-const APP_VER=71;
+const APP_VER=72;
 const TRAIL=window.APP_MODE==='trail'; // 足跡版：不分辨個別狗狗
 const CENTER={lat:23.5622,lng:120.4698}; // 國立中正大學（嘉義縣民雄鄉）
 const BOUNDS=[[23.49,120.36],[23.64,120.53]]; // 民雄鄉及周邊
@@ -1157,14 +1157,16 @@ function renderAdmin(){
   if(S.aTab==='incidents'){renderIncidents();if(!S.incAll)loadIncidents()}
 }
 function renderAdminMap(){
-  const heat=TRAIL?trailPts(S.A.groups.flatMap(g=>g.sightings.map(x=>({...x,gcode:g.code}))),true):null;
+  const selDog=TRAIL&&S.aSel&&S.aSel.startsWith('cat:')?S.aSel.slice(4):null;
+  let heat=TRAIL?trailPts(S.A.groups.flatMap(g=>g.sightings.map(x=>({...x,gcode:g.code}))),true):null;
+  if(heat&&selDog)heat=heat.filter(x=>x.dogId===selDog&&x.valid);
   const pts=adminPoints().sort((a,b)=>a.t-b.t);
   if(heat)drawTrail($('#amap'),heat);else drawMap($('#amap'),pts,false);
   $('#aDogsH').textContent=TRAIL?`圖鑑狗狗最後出沒（${pts.length} 隻）`:'全部動物';
   $('#aDogs').innerHTML=pts.length?pts.map(p=>{const old=p.src!=='tracker'&&now()-p.t>24*H,c=p.src==='tracker'?'var(--sky)':old?'var(--off)':'var(--co)';
     return `<button class="card dog ${S.aSel===p.key?'sel':''}" data-asel="${esc(p.key)}"><span class="av" style="background:${c}">${esc((p.dog.name||'?').slice(0,1))}</span><span class="t"><span class="n">${esc(p.dog.name)}</span><span class="tag">${esc(p.g.info.teamName||p.g.code)}</span>${old?'<span class="tag bad">需要有人去看看</span>':''}<br><span class="small">${esc(srcText(p))}</span></span></button>`}).join(''):'<div class="card small">目前沒有任何狗狗資料。</div>';
   const p=pts.find(x=>x.key===S.aSel);
-  const rangeChips=heat?`<div class="trange">${Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('')}</div><div class="small">所有隊伍的回報照片（${heat.length} 筆）。紅色小圈是回報地點，今天回報越多顏色越深。</div>`:'';
+  const rangeChips=heat?`<div class="trange">${Object.entries(TRANGE).map(([k,[l]])=>`<button class="mbtn ${(S.trange||'d7')===k?'on':''}" data-trange="${k}">${l}</button>`).join('')}</div>${selDog?`<div class="small" style="margin:4px 0"><b>只顯示「${esc((pts.find(x=>x.key===S.aSel)||{dog:{name:''}}).dog.name)}」的足跡（${heat.length} 筆）</b> <button class="btn sm ghost" data-act="aSelClear">顯示所有狗狗</button></div>`:''}<div class="small">${selDog?'這隻狗被回報過的地點':'所有隊伍的回報照片（'+heat.length+' 筆）'}。紅色小圈是回報地點，今天回報越多顏色越深。</div>`:'';
   $('#aDetail').innerHTML=rangeChips+(p?`<div class="card"><div class="row"><h3 style="font-size:22px">${esc(p.dog.name)}</h3><a class="small" href="${gmap(p.lat,p.lng)}" target="_blank" rel="noopener">在 Google 地圖開啟</a></div>
     <div>${esc(srcText(p))} · 隊伍：${esc(p.g.info.teamName||'')}（${esc(p.g.code)}）</div>${p.dog.features?`<div class="small">特徵：${esc(p.dog.features)}</div>`:''}
     <div class="small">座標 ${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}${p.dog.tracker?' · 定位器 '+esc(p.dog.tracker.id)+(p.tr&&p.tr.online?' 在線':' 斷線'):''}</div>
@@ -1845,7 +1847,7 @@ document.addEventListener('click',async e=>{
   const ph=e.target.closest('[data-photo]');if(ph){const [c,id]=ph.dataset.photo.split('|');openPhoto(c,id,ph.getAttribute('src'));return}
   const zm=e.target.closest('[data-zoom]');if(zm){const b=document.createElement('div');b.className='sheet';b.innerHTML=`<div class="sheetbox" style="padding:8px" data-act="zoomClose"><img src="${zm.dataset.zoom}" style="width:100%;border-radius:12px;display:block" alt=""></div>`;b.addEventListener('click',()=>b.remove());document.body.append(b);return}
   const at=e.target.closest('[data-at]');if(at){S.aTab=at.dataset.at;if(at.dataset.at==='sos')S.sosDraft=null;renderAdmin();if(!S.A&&!['missions','sos'].includes(S.aTab))loadAdmin();return}
-  const as=e.target.closest('[data-asel]');if(as){S.aSel=as.dataset.asel;renderAdminMap();$('#amapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
+  const as=e.target.closest('[data-asel]');if(as){S.aSel=S.aSel===as.dataset.asel?null:as.dataset.asel;if(MAPS.amap)MAPS.amap.fitted=false;renderAdminMap();$('#amapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
   const sel=e.target.closest('[data-sel]');if(sel){S.sel=sel.dataset.sel;renderMap();$('#mapfig').scrollIntoView({behavior:'smooth',block:'start'});return}
   const a=e.target.closest('[data-act]');if(!a)return;
   const act=a.dataset.act;
@@ -1856,6 +1858,7 @@ document.addEventListener('click',async e=>{
   if(act==='create')createGroup();
   if(act==='join')joinGroup();
   if(act==='submit')submit();
+  if(act==='aSelClear'){S.aSel=null;if(MAPS.amap)MAPS.amap.fitted=false;renderAdminMap();return}
   if(act==='shoot'){shoot();return}
   if(act==='surveyOpen'){openSurvey();return}
   if(act==='surveySkip'){const c=surveyCfg();if(c)ls.set('lr_survey_skip',c.id);surveyBanner();toast('之後可以在基地找到問卷');return}
